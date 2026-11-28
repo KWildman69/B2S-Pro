@@ -40,6 +40,25 @@
             Return New TextShapeInfo(TextBend, TextPerspectiveDepth, TextPerspectiveLeftScale, TextPerspectiveRightScale)
         End Function
 
+        ' Vertical text: the letters stand upright, one under the other. Saved
+        ' only when on, so other text boxes are written exactly as before.
+        Public TextVertical As Boolean = False
+
+        ' The text as it is drawn. Vertical text puts each letter on its own
+        ' line, so the existing multi-line drawing stacks it (alignment then
+        ' applies to each letter); a space or a line break leaves one empty line.
+        Public Function DrawnText() As String
+            If Not TextVertical OrElse String.IsNullOrEmpty(Text) Then Return Text
+            Dim letters As New Generic.List(Of String)()
+            Dim flat As String = Text.Replace(vbCrLf, vbLf).Replace(vbCr, vbLf)
+            Dim walker As Globalization.TextElementEnumerator = Globalization.StringInfo.GetTextElementEnumerator(flat)
+            While walker.MoveNext()
+                Dim letter As String = walker.GetTextElement()
+                letters.Add(If(letter = vbLf OrElse String.IsNullOrWhiteSpace(letter), String.Empty, letter))
+            End While
+            Return String.Join(vbCrLf, letters)
+        End Function
+
         Public Visible As Boolean = True
 
         Public InitialState As Integer = 0
@@ -374,6 +393,16 @@
         Public PivotUpTrigger As String = String.Empty
         ' Reverse trigger: rest while the solenoid/lamp/B2S ID/switch is on, move up while it is off.
         Public PivotTriggerReverse As Boolean = False
+        ' Positions: 0 = off (normal down/up pivot). 2..360 = a disc that turns
+        ' forward to position k + 1 when trigger ID PivotTriggerID + k turns on.
+        Public PivotPositionCount As Integer = 0
+        ' Which position (1-based) the artwork shows as drawn.
+        Public PivotPositionStart As Integer = 1
+        ' 1 = clockwise, -1 = counter-clockwise.
+        Public PivotPositionDirection As Integer = 1
+        ' Arc: the positions are spread from the down angle (first ID) to the
+        ' up angle (last ID) and the pointer moves straight to each one, either way.
+        Public PivotPositionArc As Boolean = False
         ' Optional pivot-to-pivot strike: this pivot's moving silhouette hits the
         ' named physics pivot and spins it. Empty keeps every file unchanged.
         Public PivotStrikeTarget As String = String.Empty
@@ -423,6 +452,17 @@
         Public PhysicsLauncherRandomAngle As Single = 0.0F
         Public PhysicsLauncherRandomStrength As Single = 0.0F
         Public PhysicsLauncherCaptureRadius As Single = 45.0F
+        ' Optional second launcher on the same ball (fixed spot). Saved only when on.
+        Public PhysicsLauncher2Enabled As Boolean = False
+        Public PhysicsLauncher2TriggerType As Integer = 3
+        Public PhysicsLauncher2TriggerID As Integer = 0
+        Public PhysicsLauncher2X As Single = 0.0F
+        Public PhysicsLauncher2Y As Single = 0.0F
+        Public PhysicsLauncher2Angle As Single = -90.0F
+        Public PhysicsLauncher2Strength As Single = 900.0F
+        Public PhysicsLauncher2RandomAngle As Single = 0.0F
+        Public PhysicsLauncher2RandomStrength As Single = 0.0F
+        Public PhysicsLauncher2CaptureRadius As Single = 45.0F
 
         ' Present only on frames created by the Infinity Lights generator.
         ' Empty values preserve every normal and legacy snippet path.

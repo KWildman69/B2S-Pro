@@ -2,6 +2,36 @@
 
 All notable B2S Pro changes are documented here. Release packages and checksums are published with each corresponding GitHub release.
 
+## Designer 2.4.0 (Server 3.0.16 unchanged) — 2026-11-28
+
+**Feature Update — Turning Discs, Two Launchers, Digits-Only Reels, and a Smaller Illustrated Guide**
+
+### Important
+
+- Update the Designer; the Server is already 3.0.16.
+- New turning discs and pointers, a second launcher on one physics ball, and digits-only reels.
+- Fixed: opening a backglass file no longer swaps its image reels for the first reel set in your library.
+
+### Designer
+
+- Pivot Animation: a POSITIONS (TURNING DISC) section turns a pivot to numbered positions, one trigger ID per position (ROM solenoid, ROM lamp, B2S ID or switch), with Shown as drawn, Turn direction, Swing between the two end angles (arc) and Preview Next Position.
+- Physics editor: Enable second launcher (same ball), with its own trigger, angle, strength, random values and capture radius; LAUNCH 2 is placed and aimed on the picture.
+- Reel Lighting & 3D: DIGITS ONLY box. Only the numbers, no reel makes the white of the digit pictures see-through and turns the 3D look off for that score; Colour... and Original set the number colour.
+- Text Box: Vertical (letters stacked) for upright letters one under another.
+- Digit sheet import: every found digit gets a number picker, digits too wide for the reader are kept as boxes, and a box can be dragged around any digit the reader missed.
+- Fixed: opening a backglass file compared reel pictures of different sizes as equal and swapped the file's image reel sets for library set 1.
+- The Physics Boundary Editor draws the ball and pictures in the Layers order.
+- B2S Pro Illustrated Guide: updated lessons and five new ones (digits only, turning discs, Path Animation, path switches and magnet, pop-up targets), new pictures from the current Designer, and about 7 MB instead of 72 MB.
+
+### Compatibility
+
+- Legacy .directb2s backglasses run unchanged.
+- The new settings are written only when used, so existing B2S Pro files are unchanged until you use them and export again with Step 1 – Create B2SPro File.
+- Backglasses that use the new settings need Server 3.0.16.
+- The Server 3.0.16 packages and setup are unchanged.
+- ScreenRes files, Server registration, table settings, projects and backglasses are preserved.
+- The B2S Pro VPX plugin is released separately.
+
 ## Server 3.0.16 (Designer 2.3.0 unchanged) — 2026-11-28
 
 **Feature Update — Turning Discs, Two Launchers, and Digits-Only Reels in the Server**

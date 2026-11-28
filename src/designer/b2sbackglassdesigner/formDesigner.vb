@@ -2196,6 +2196,7 @@ Public Class formDesigner
         target.LightTemperature = source.LightTemperature
         target.LightRotationAngle = source.LightRotationAngle
         target.TextBend = source.TextBend
+        target.TextVertical = source.TextVertical
         target.TextPerspectiveDepth = source.TextPerspectiveDepth
         target.TextPerspectiveLeftScale = source.TextPerspectiveLeftScale
         target.TextPerspectiveRightScale = source.TextPerspectiveRightScale
@@ -2345,6 +2346,7 @@ Public Class formDesigner
             copiedBulb.Name = selectedBulb.Name
             copiedBulb.Text = selectedBulb.Text
             copiedBulb.TextAlignment = selectedBulb.TextAlignment
+            copiedBulb.TextVertical = selectedBulb.TextVertical
             copiedBulb.FontName = selectedBulb.FontName
             copiedBulb.FontSize = selectedBulb.FontSize
             copiedBulb.FontStyle = selectedBulb.FontStyle
@@ -2413,6 +2415,7 @@ Public Class formDesigner
             copiedBulb.Name = selectedBulb.Name
             copiedBulb.Text = selectedBulb.Text
             copiedBulb.TextAlignment = selectedBulb.TextAlignment
+            copiedBulb.TextVertical = selectedBulb.TextVertical
             copiedBulb.FontName = selectedBulb.FontName
             copiedBulb.FontSize = selectedBulb.FontSize
             copiedBulb.FontStyle = selectedBulb.FontStyle
@@ -2471,6 +2474,7 @@ Public Class formDesigner
             newBulb.Name = copiedBulb.Name
             newBulb.Text = copiedBulb.Text
             newBulb.TextAlignment = copiedBulb.TextAlignment
+            newBulb.TextVertical = copiedBulb.TextVertical
             newBulb.FontName = copiedBulb.FontName
             newBulb.FontSize = copiedBulb.FontSize
             newBulb.FontStyle = copiedBulb.FontStyle

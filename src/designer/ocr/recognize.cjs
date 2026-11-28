@@ -18,6 +18,9 @@ const sharp = require(path.join(modules,'sharp'));
       // Reel artwork must never be assigned from its position in a row/column.
       const maxHeight=Math.max(...symbols.map(s=>s.y1-s.y0));
       const candidates=symbols.filter(s=>s.y1-s.y0>=maxHeight*0.5 && s.x1-s.x0 < (s.y1-s.y0)*0.95);
+      // A full-height box too wide for the isolated read is still kept, unnamed,
+      // so the import window shows it and the user can set its number.
+      for(const s of symbols) if(s.y1-s.y0>=maxHeight*0.5 && !(s.x1-s.x0 < (s.y1-s.y0)*0.95)) rejected.push({...s,raw:''});
       symbols=[];
       await worker.setParameters({tessedit_pageseg_mode:'10',tessedit_char_whitelist:''});
       for(const s of candidates) {

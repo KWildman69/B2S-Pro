@@ -194,6 +194,8 @@ Public Class Save
                         score.ReelType = innerNode.Attributes("ReelType").InnerText
                         If innerNode.Attributes("KeepDigitAspect") IsNot Nothing Then score.KeepDigitAspect = (innerNode.Attributes("KeepDigitAspect").InnerText = "1")
                         If innerNode.Attributes("ReelDigitWidth") IsNot Nothing Then score.ReelDigitWidth = Math.Max(0, CInt(innerNode.Attributes("ReelDigitWidth").InnerText))
+                        If innerNode.Attributes("ReelDigitsOnly") IsNot Nothing Then score.DigitsOnly = (innerNode.Attributes("ReelDigitsOnly").InnerText = "1")
+                        If innerNode.Attributes("ReelDigitsColor") IsNot Nothing Then score.DigitsColor = String2Color(innerNode.Attributes("ReelDigitsColor").InnerText)
                         score.ReelColor = _backglassData.ReelColor
                         If innerNode.Attributes("ReelColor") IsNot Nothing Then
                             score.ReelColor = String2Color(innerNode.Attributes("ReelColor").InnerText.Replace(";", "."))
@@ -370,6 +372,7 @@ Public Class Save
                         bulb.LightTemperature = ReadIntAttribute(innerNode, "LightTemperature", 4000, 2000, 6500)
                         bulb.LightRotationAngle = ReadSingleAttribute(innerNode, "LightRotationAngle", 0.0F, -360.0F, 360.0F)
                         Illumination.TextShapeXml.Read(innerNode, bulb)
+                        bulb.TextVertical = (innerNode.Attributes("TextVertical") IsNot Nothing AndAlso innerNode.Attributes("TextVertical").InnerText = "1")
                         bulb.IlluMode = CType(ReadIntAttribute(innerNode, "IlluMode", CInt(bulb.IlluMode), 0, 1), Illumination.eIlluMode)
                         Dim maximumGlowIntensity As Integer = If(bulb.UsesArtworkPixelRenderer OrElse Not String.IsNullOrEmpty(bulb.Text), 1600, 800)
                         bulb.GlowIntensity = ReadIntAttribute(innerNode, "GlowIntensity", bulb.GlowIntensity, 0, maximumGlowIntensity)
@@ -501,6 +504,11 @@ Public Class Save
                         bulb.SnippitInfo.PivotDownTrigger = If(innerNode.Attributes("PivotDownTrigger") Is Nothing, String.Empty, innerNode.Attributes("PivotDownTrigger").InnerText.Trim())
                         bulb.SnippitInfo.PivotUpTrigger = If(innerNode.Attributes("PivotUpTrigger") Is Nothing, String.Empty, innerNode.Attributes("PivotUpTrigger").InnerText.Trim())
                         bulb.SnippitInfo.PivotTriggerReverse = ReadIntAttribute(innerNode, "PivotTriggerReverse", 0, 0, 1) = 1
+                        bulb.SnippitInfo.PivotPositionCount = ReadIntAttribute(innerNode, "PivotPositions", 0, 0, 360)
+                        If bulb.SnippitInfo.PivotPositionCount < 2 Then bulb.SnippitInfo.PivotPositionCount = 0
+                        bulb.SnippitInfo.PivotPositionStart = ReadIntAttribute(innerNode, "PivotPositionStart", 1, 1, 360)
+                        bulb.SnippitInfo.PivotPositionDirection = If(ReadIntAttribute(innerNode, "PivotPositionDirection", 1, -1, 1) < 0, -1, 1)
+                        bulb.SnippitInfo.PivotPositionArc = bulb.SnippitInfo.PivotPositionCount >= 2 AndAlso ReadIntAttribute(innerNode, "PivotPositionArc", 0, 0, 1) = 1
                         bulb.SnippitInfo.PivotStrikeTarget = If(innerNode.Attributes("PivotStrikeTarget") Is Nothing, String.Empty, innerNode.Attributes("PivotStrikeTarget").InnerText.Trim())
                         bulb.SnippitInfo.PivotStrikeStrength = ReadSingleAttribute(innerNode, "PivotStrikeStrength", 100.0F, 1.0F, 300.0F)
                         bulb.SnippitInfo.PivotStrikeContact = Not (innerNode.Attributes("PivotStrikeContact") IsNot Nothing AndAlso innerNode.Attributes("PivotStrikeContact").InnerText.Trim() = "0")
@@ -564,6 +572,16 @@ Public Class Save
                         bulb.SnippitInfo.PhysicsLauncherRandomAngle = ReadSingleAttribute(innerNode, "PhysicsLauncherRandomAngle", 0.0F, 0.0F, 180.0F)
                         bulb.SnippitInfo.PhysicsLauncherRandomStrength = ReadSingleAttribute(innerNode, "PhysicsLauncherRandomStrength", 0.0F, 0.0F, 100.0F)
                         bulb.SnippitInfo.PhysicsLauncherCaptureRadius = ReadSingleAttribute(innerNode, "PhysicsLauncherCaptureRadius", 45.0F, 5.0F, 500.0F)
+                        bulb.SnippitInfo.PhysicsLauncher2Enabled = ReadIntegerAttribute(innerNode, "PhysicsLauncher2Enabled", 0, 0, 1) = 1
+                        bulb.SnippitInfo.PhysicsLauncher2TriggerType = ReadIntegerAttribute(innerNode, "PhysicsLauncher2TriggerType", 3, 1, 5)
+                        bulb.SnippitInfo.PhysicsLauncher2TriggerID = ReadIntegerAttribute(innerNode, "PhysicsLauncher2TriggerID", 0, 0, 255)
+                        bulb.SnippitInfo.PhysicsLauncher2X = ReadSingleAttribute(innerNode, "PhysicsLauncher2X", bulb.SnippitInfo.PhysicsLauncherX, -100000.0F, 100000.0F)
+                        bulb.SnippitInfo.PhysicsLauncher2Y = ReadSingleAttribute(innerNode, "PhysicsLauncher2Y", bulb.SnippitInfo.PhysicsLauncherY, -100000.0F, 100000.0F)
+                        bulb.SnippitInfo.PhysicsLauncher2Angle = ReadSingleAttribute(innerNode, "PhysicsLauncher2Angle", -90.0F, -360.0F, 360.0F)
+                        bulb.SnippitInfo.PhysicsLauncher2Strength = ReadSingleAttribute(innerNode, "PhysicsLauncher2Strength", 900.0F, 0.0F, 10000.0F)
+                        bulb.SnippitInfo.PhysicsLauncher2RandomAngle = ReadSingleAttribute(innerNode, "PhysicsLauncher2RandomAngle", 0.0F, 0.0F, 180.0F)
+                        bulb.SnippitInfo.PhysicsLauncher2RandomStrength = ReadSingleAttribute(innerNode, "PhysicsLauncher2RandomStrength", 0.0F, 0.0F, 100.0F)
+                        bulb.SnippitInfo.PhysicsLauncher2CaptureRadius = ReadSingleAttribute(innerNode, "PhysicsLauncher2CaptureRadius", 45.0F, 5.0F, 500.0F)
                         If innerNode.Attributes("MotionPathPoints") IsNot Nothing Then
                             bulb.SnippitInfo.MotionPathPoints.AddRange(ParseMotionPathPoints(innerNode.Attributes("MotionPathPoints").InnerText))
                         End If
@@ -824,6 +842,8 @@ Public Class Save
                             nodeScore.SetAttribute("ReelType", .ReelType.ToString())
                             If ReelLibraryChanges.KeepDigitAspect(score.Value) Then nodeScore.SetAttribute("KeepDigitAspect", "1")
                             If .ReelDigitWidth > 0 Then nodeScore.SetAttribute("ReelDigitWidth", .ReelDigitWidth.ToString())
+                            If .DigitsOnly Then nodeScore.SetAttribute("ReelDigitsOnly", "1")
+                            If .DigitsOnly AndAlso Not .DigitsColor.IsEmpty Then nodeScore.SetAttribute("ReelDigitsColor", Color2String(.DigitsColor))
                             If .ReelColor <> Nothing Then
                                 nodeScore.SetAttribute("ReelColor", Color2String(.ReelColor))
                             End If
@@ -952,6 +972,7 @@ Public Class Save
                             nodeBulb.SetAttribute("LightTemperature", Math.Max(2000, Math.Min(6500, .LightTemperature)).ToString())
                             nodeBulb.SetAttribute("LightRotationAngle", .LightRotationAngle.ToString("R", Globalization.CultureInfo.InvariantCulture))
                             Illumination.TextShapeXml.Write(nodeBulb, .TextShape())
+                            If .TextVertical Then nodeBulb.SetAttribute("TextVertical", "1")
                             nodeBulb.SetAttribute("GlowIntensity", .GlowIntensity.ToString())
                             nodeBulb.SetAttribute("GlowBlendMode", .GlowBlendMode.ToString())
                             nodeBulb.SetAttribute("GlowPreviewQuality", .GlowPreviewQuality.ToString())
@@ -1026,6 +1047,12 @@ Public Class Save
                                 nodeBulb.SetAttribute("PivotDownTrigger", .SnippitInfo.PivotDownTrigger.Trim())
                                 nodeBulb.SetAttribute("PivotUpTrigger", .SnippitInfo.PivotUpTrigger.Trim())
                                 If .SnippitInfo.PivotTriggerReverse Then nodeBulb.SetAttribute("PivotTriggerReverse", "1")
+                                If .SnippitInfo.PivotPositionCount >= 2 Then
+                                    nodeBulb.SetAttribute("PivotPositions", Math.Min(360, .SnippitInfo.PivotPositionCount).ToString())
+                                    nodeBulb.SetAttribute("PivotPositionStart", Math.Max(1, Math.Min(.SnippitInfo.PivotPositionCount, .SnippitInfo.PivotPositionStart)).ToString())
+                                    nodeBulb.SetAttribute("PivotPositionDirection", If(.SnippitInfo.PivotPositionDirection < 0, "-1", "1"))
+                                    If .SnippitInfo.PivotPositionArc Then nodeBulb.SetAttribute("PivotPositionArc", "1")
+                                End If
                                 If .SnippitInfo.PivotAnimationEnabled AndAlso Not String.IsNullOrWhiteSpace(.SnippitInfo.PivotStrikeTarget) Then
                                     nodeBulb.SetAttribute("PivotStrikeTarget", .SnippitInfo.PivotStrikeTarget.Trim())
                                     nodeBulb.SetAttribute("PivotStrikeStrength", Math.Max(1.0F, Math.Min(300.0F, .SnippitInfo.PivotStrikeStrength)).ToString("R", Globalization.CultureInfo.InvariantCulture))
@@ -1074,6 +1101,18 @@ Public Class Save
                                     nodeBulb.SetAttribute("PhysicsLauncherRandomAngle", .SnippitInfo.PhysicsLauncherRandomAngle.ToString("R", Globalization.CultureInfo.InvariantCulture))
                                     nodeBulb.SetAttribute("PhysicsLauncherRandomStrength", .SnippitInfo.PhysicsLauncherRandomStrength.ToString("R", Globalization.CultureInfo.InvariantCulture))
                                     nodeBulb.SetAttribute("PhysicsLauncherCaptureRadius", .SnippitInfo.PhysicsLauncherCaptureRadius.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                    If .SnippitInfo.PhysicsLauncher2Enabled Then
+                                        nodeBulb.SetAttribute("PhysicsLauncher2Enabled", "1")
+                                        nodeBulb.SetAttribute("PhysicsLauncher2TriggerType", .SnippitInfo.PhysicsLauncher2TriggerType.ToString())
+                                        nodeBulb.SetAttribute("PhysicsLauncher2TriggerID", .SnippitInfo.PhysicsLauncher2TriggerID.ToString())
+                                        nodeBulb.SetAttribute("PhysicsLauncher2X", .SnippitInfo.PhysicsLauncher2X.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                        nodeBulb.SetAttribute("PhysicsLauncher2Y", .SnippitInfo.PhysicsLauncher2Y.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                        nodeBulb.SetAttribute("PhysicsLauncher2Angle", .SnippitInfo.PhysicsLauncher2Angle.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                        nodeBulb.SetAttribute("PhysicsLauncher2Strength", .SnippitInfo.PhysicsLauncher2Strength.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                        nodeBulb.SetAttribute("PhysicsLauncher2RandomAngle", .SnippitInfo.PhysicsLauncher2RandomAngle.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                        nodeBulb.SetAttribute("PhysicsLauncher2RandomStrength", .SnippitInfo.PhysicsLauncher2RandomStrength.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                        nodeBulb.SetAttribute("PhysicsLauncher2CaptureRadius", .SnippitInfo.PhysicsLauncher2CaptureRadius.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                    End If
                                 End If
                                 End If
                             End If

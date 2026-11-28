@@ -339,6 +339,11 @@ Module moduleB2S
     End Function
 
     Public Function CompareImages(ByRef image1 As Image, ByRef image2 As Image) As Boolean
+        ' Pictures of different sizes are never equal (this used to report them
+        ' as equal, so opening a backglass swapped its reel set for the first
+        ' library set of another size).
+        If image1 Is Nothing OrElse image2 Is Nothing Then Return False
+        If image1.Height <> image2.Height OrElse image1.Width <> image2.Width Then Return False
         Dim equal As Boolean = True
         If image1.Height = image2.Height AndAlso image1.Width = image2.Width Then
             Dim rect As Rectangle = New Rectangle(0, 0, image1.Width, image1.Height)

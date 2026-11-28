@@ -11,6 +11,11 @@ Public Class formDigitSheetImport
     Private creditMode As Boolean
     Private ReadOnly creditMaximum As New NumericUpDown With {.Minimum = 1, .Maximum = 99, .Value = 25, .Width = 60}
     Private recognized As DigitRecognition.Glyph()
+    ' Every box found on the sheet and the number the user (or the reader's
+    ' guess) gave it; recognized is built from it once 0–9 are each set once.
+    Private detection As DigitRecognition.Detection
+    Private buildingPickers As Boolean
+    Private ReadOnly pickerPanel As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .AutoScroll = True, .WrapContents = False}
     Private pdfFile As String
     Private pdfPage As Integer = 1
     Private recognitionVersion As Integer
@@ -35,12 +40,17 @@ Public Class formDigitSheetImport
 
     Public Sub New()
         Text = "Import digit sheet — preview 0–9"
-        ClientSize = New Size(950, 720)
+        ' The found-digit row holds a whole tile (BuildPickers: 140 high plus a
+        ' 4 margin each side) and its horizontal scroll bar. The window grows by
+        ' that row so the sheet and digit previews keep their earlier space.
+        Dim pickerRowHeight As Integer = LogicalToDeviceUnits(148) + SystemInformation.HorizontalScrollBarHeight + LogicalToDeviceUnits(4)
+        ClientSize = New Size(950, Math.Min(720 + pickerRowHeight, Screen.PrimaryScreen.WorkingArea.Height - 80))
         MinimumSize = New Size(850, 650)
         StartPosition = FormStartPosition.CenterParent
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 5, .Padding = New Padding(12)}
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 6, .Padding = New Padding(12)}
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 120))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 55))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, pickerRowHeight))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 45))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 44))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 40))
@@ -51,17 +61,18 @@ Public Class formDigitSheetImport
         AddEditor("Padding (pixels)", digitPadding)
         controlsRow.Controls.Add(recognizeButton)
         controlsRow.Controls.Add(confirmed)
-        Dim hint As New Label With {.Text = "Recognize and extract each 0–9 from the sheet. Repeated columns are supported. Original artwork is retained; review OCR guesses before saving.", .AutoSize = True, .Margin = New Padding(4, 8, 4, 4)}
+        Dim hint As New Label With {.Text = "Recognize and extract each 0–9 from the sheet. Repeated columns are supported. Original artwork is retained. The reader only guesses: check the number under each found digit and change any that are wrong. Missing a digit? Drag a box around it on the sheet.", .AutoSize = True, .Margin = New Padding(4, 8, 4, 4)}
         controlsRow.Controls.Add(hint)
         layout.Controls.Add(controlsRow, 0, 0)
         layout.Controls.Add(sheetPreview, 0, 1)
-        layout.Controls.Add(digitPreview, 0, 2)
-        layout.Controls.Add(status, 0, 3)
+        layout.Controls.Add(pickerPanel, 0, 2)
+        layout.Controls.Add(digitPreview, 0, 3)
+        layout.Controls.Add(status, 0, 4)
         Dim buttons As New FlowLayoutPanel With {.Dock = DockStyle.Fill, .FlowDirection = FlowDirection.RightToLeft}
         Dim cancel As New Button With {.Text = "Cancel", .AutoSize = True, .DialogResult = DialogResult.Cancel}
         buttons.Controls.Add(cancel)
         buttons.Controls.Add(saveButton)
-        layout.Controls.Add(buttons, 0, 4)
+        layout.Controls.Add(buttons, 0, 5)
         Controls.Add(layout)
         CancelButton = cancel
         AddHandler saveButton.Click, Sub()
@@ -76,6 +87,76 @@ Public Class formDigitSheetImport
         AddHandler confirmed.CheckedChanged, AddressOf RefreshPreview
         AddHandler recognizeButton.Click, Sub() StartRecognition()
         AddHandler sheetPreview.Paint, AddressOf PaintCropGrid
+        ' Drag on the sheet picture to add a box around a digit the reader missed.
+        sheetPreview.Cursor = Cursors.Cross
+        AddHandler sheetPreview.MouseDown, AddressOf SheetMouseDown
+        AddHandler sheetPreview.MouseMove, AddressOf SheetMouseMove
+        AddHandler sheetPreview.MouseUp, AddressOf SheetMouseUp
+    End Sub
+
+    Private Const DrawnBoxMarker As String = "drawn"
+    Private dragStart As Nullable(Of Point)
+    Private dragCurrent As Point
+
+    ' The sheet picture is shown zoomed and centred (PictureBoxSizeMode.Zoom).
+    Private Sub SheetView(ByRef scale As Double, ByRef offsetX As Double, ByRef offsetY As Double)
+        scale = Math.Min(sheetPreview.ClientSize.Width / CDbl(sheet.Width), sheetPreview.ClientSize.Height / CDbl(sheet.Height))
+        offsetX = (sheetPreview.ClientSize.Width - sheet.Width * scale) / 2
+        offsetY = (sheetPreview.ClientSize.Height - sheet.Height * scale) / 2
+    End Sub
+
+    Private Sub SheetMouseDown(sender As Object, e As MouseEventArgs)
+        If e.Button <> MouseButtons.Left OrElse sheet Is Nothing OrElse Not recognizeButton.Enabled Then Return
+        dragStart = e.Location
+        dragCurrent = e.Location
+    End Sub
+
+    Private Sub SheetMouseMove(sender As Object, e As MouseEventArgs)
+        If Not dragStart.HasValue Then Return
+        dragCurrent = e.Location
+        sheetPreview.Invalidate()
+    End Sub
+
+    Private Sub SheetMouseUp(sender As Object, e As MouseEventArgs)
+        If Not dragStart.HasValue Then Return
+        Dim start = dragStart.Value
+        dragStart = Nothing
+        sheetPreview.Invalidate()
+        If sheet Is Nothing OrElse Not recognizeButton.Enabled Then Return
+        Dim scale, offsetX, offsetY As Double
+        SheetView(scale, offsetX, offsetY)
+        If scale <= 0 Then Return
+        ' Screen rectangle to sheet pixels, kept inside the sheet.
+        Dim x0 = Math.Max(0, Math.Min(sheet.Width, CInt(Math.Floor((Math.Min(start.X, e.X) - offsetX) / scale))))
+        Dim y0 = Math.Max(0, Math.Min(sheet.Height, CInt(Math.Floor((Math.Min(start.Y, e.Y) - offsetY) / scale))))
+        Dim x1 = Math.Max(0, Math.Min(sheet.Width, CInt(Math.Ceiling((Math.Max(start.X, e.X) - offsetX) / scale))))
+        Dim y1 = Math.Max(0, Math.Min(sheet.Height, CInt(Math.Ceiling((Math.Max(start.Y, e.Y) - offsetY) / scale))))
+        If x1 - x0 < 4 OrElse y1 - y0 < 4 Then Return
+        AddDrawnBox(New DigitRecognition.Glyph With {.digit = -1, .raw = DrawnBoxMarker, .confidence = 0, .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1})
+    End Sub
+
+    ' A drawn box is added after the found ones (box numbers stay the same)
+    ' and starts as "Not used" until its number is picked.
+    Private Sub AddDrawnBox(glyph As DigitRecognition.Glyph)
+        If detection Is Nothing Then detection = New DigitRecognition.Detection With {.Candidates = New DigitRecognition.Glyph() {}, .Assignment = New Integer() {}}
+        Dim count = detection.Candidates.Length
+        Dim candidates = detection.Candidates
+        Dim assignment = detection.Assignment
+        ReDim Preserve candidates(count)
+        ReDim Preserve assignment(count)
+        candidates(count) = glyph
+        assignment(count) = -1
+        detection.Candidates = candidates
+        detection.Assignment = assignment
+        confirmed.Checked = False
+        BuildPickers()
+        If pickerPanel.Controls.Count > 0 Then
+            Dim tile = pickerPanel.Controls(pickerPanel.Controls.Count - 1)
+            pickerPanel.ScrollControlIntoView(tile)
+            Dim picker = tile.Controls.OfType(Of ComboBox)().FirstOrDefault()
+            If picker IsNot Nothing Then picker.Focus()
+        End If
+        RefreshPreview(Me, EventArgs.Empty)
     End Sub
 
     Private Sub AddEditor(caption As String, editor As Control)
@@ -166,6 +247,7 @@ Public Class formDigitSheetImport
         sheet = nextSheet
         sheetPreview.Image = sheet
         recognized = Nothing
+        detection = Nothing
         confirmed.Checked = False
         StartRecognition()
     End Sub
@@ -178,6 +260,8 @@ Public Class formDigitSheetImport
         Dim sourcePdf = pdfFile
         Dim sourcePage = pdfPage
         recognized = Nothing
+        detection = Nothing
+        ClearPickers()
         ClearDigits()
         confirmed.Checked = False
         saveButton.Enabled = False
@@ -190,7 +274,8 @@ Public Class formDigitSheetImport
                                                            End Using
                                                        End Function)
             If IsDisposed OrElse version <> recognitionVersion Then Return
-            recognized = result
+            detection = result
+            BuildPickers()
             RefreshPreview(Me, EventArgs.Empty)
         Catch ex As Exception
             If Not IsDisposed AndAlso version = recognitionVersion Then status.Text = ex.Message
@@ -224,12 +309,91 @@ Public Class formDigitSheetImport
         End If
     End Sub
 
+    Private Sub ClearPickers()
+        For Each panel As Control In pickerPanel.Controls
+            For Each picture In panel.Controls.OfType(Of PictureBox)()
+                Dim image = picture.Image
+                picture.Image = Nothing
+                If image IsNot Nothing Then image.Dispose()
+            Next
+        Next
+        While pickerPanel.Controls.Count > 0
+            Dim child = pickerPanel.Controls(0)
+            pickerPanel.Controls.Remove(child)
+            child.Dispose()
+        End While
+    End Sub
+
+    ' One tile per found box: its artwork and a number picker holding the
+    ' reader's guess. "Not used" leaves the box out of the set.
+    Private Sub BuildPickers()
+        ClearPickers()
+        If sheet Is Nothing OrElse detection Is Nothing Then Return
+        buildingPickers = True
+        Try
+            For index As Integer = 0 To detection.Candidates.Length - 1
+                Dim boxIndex = index
+                Dim glyph = detection.Candidates(index)
+                Dim tile As New Panel With {.Size = LogicalToDeviceUnits(New Size(104, 140)), .Margin = New Padding(4)}
+                Dim picker As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Dock = DockStyle.Bottom}
+                picker.Items.Add("Not used")
+                For digit As Integer = 0 To 9
+                    picker.Items.Add(digit.ToString())
+                Next
+                picker.SelectedIndex = detection.Assignment(index) + 1
+                Dim unread = glyph.digit < 0
+                Dim caption As New Label With {.Text = "Box " & (index + 1).ToString() & If(glyph.raw = DrawnBoxMarker, " — drawn", If(unread, " — not read", "")), .Dock = DockStyle.Top, .Height = LogicalToDeviceUnits(20),
+                                               .TextAlign = ContentAlignment.MiddleCenter, .ForeColor = If(unread, Color.Orange, ForeColor)}
+                Dim picture As New PictureBox With {.Image = sheet.Clone(glyph.Bounds, PixelFormat.Format32bppArgb), .SizeMode = PictureBoxSizeMode.Zoom,
+                                                    .Dock = DockStyle.Fill, .BackColor = Color.FromArgb(55, 55, 55)}
+                AddHandler picker.SelectedIndexChanged, Sub()
+                                                            If buildingPickers OrElse detection Is Nothing Then Return
+                                                            detection.Assignment(boxIndex) = picker.SelectedIndex - 1
+                                                            confirmed.Checked = False
+                                                            RefreshPreview(Me, EventArgs.Empty)
+                                                        End Sub
+                tile.Controls.Add(picture)
+                tile.Controls.Add(caption)
+                tile.Controls.Add(picker)
+                pickerPanel.Controls.Add(tile)
+            Next
+        Finally
+            buildingPickers = False
+        End Try
+    End Sub
+
+    ' The ten digits as the pickers set them. Each of 0–9 must be on exactly one box.
+    Private Function AssignedGlyphs() As DigitRecognition.Glyph()
+        Dim missing = Enumerable.Range(0, 10).Where(Function(d) Not detection.Assignment.Contains(d)).ToArray()
+        Dim doubled = Enumerable.Range(0, 10).Where(Function(d) detection.Assignment.Count(Function(a) a = d) > 1).ToArray()
+        If missing.Length > 0 OrElse doubled.Length > 0 Then
+            Dim message = "Set the number under each found digit, so 0–9 are each used once."
+            If missing.Length > 0 Then message &= " Still needed: " & String.Join(", ", missing) & "."
+            If doubled.Length > 0 Then message &= " Set on more than one box: " & String.Join(", ", doubled) & "."
+            Throw New InvalidDataException(message & " Nothing has been saved.")
+        End If
+        Dim result(9) As DigitRecognition.Glyph
+        For digit As Integer = 0 To 9
+            Dim found = detection.Candidates(Array.IndexOf(detection.Assignment, digit))
+            ' A number the user picked is not an OCR guess.
+            Dim guessed = found.digit = digit
+            result(digit) = New DigitRecognition.Glyph With {.digit = digit, .raw = found.raw, .x0 = found.x0, .y0 = found.y0, .x1 = found.x1, .y1 = found.y1,
+                                                              .confidence = If(guessed, found.confidence, 100), .review = guessed AndAlso found.review}
+        Next
+        Return result
+    End Function
+
     Private Sub RefreshPreview(sender As Object, e As EventArgs)
         ClearDigits()
         saveButton.Enabled = False
-        If sheet Is Nothing OrElse recognized Is Nothing Then Return
+        recognized = Nothing
+        If sheet Is Nothing OrElse detection Is Nothing Then
+            sheetPreview.Invalidate()
+            Return
+        End If
         Try
             ValidateImageSetName(nameBox.Text)
+            recognized = AssignedGlyphs()
             digits = DigitRecognition.Extract(sheet, recognized, CInt(digitPadding.Value))
             If creditMode Then creditImages = CreateCreditImages(digits, CInt(creditMaximum.Value))
             Dim previewImages = If(creditMode, creditImages, digits)
@@ -250,18 +414,28 @@ Public Class formDigitSheetImport
     End Sub
 
     Private Sub PaintCropGrid(sender As Object, e As PaintEventArgs)
-        If sheet Is Nothing OrElse digits Is Nothing Then Return
+        ' The box being dragged out.
+        If dragStart.HasValue Then
+            Using dragPen As New Pen(Color.Yellow, 2) With {.DashStyle = Drawing2D.DashStyle.Dash}
+                e.Graphics.DrawRectangle(dragPen, Math.Min(dragStart.Value.X, dragCurrent.X), Math.Min(dragStart.Value.Y, dragCurrent.Y),
+                                         Math.Abs(dragCurrent.X - dragStart.Value.X), Math.Abs(dragCurrent.Y - dragStart.Value.Y))
+            End Using
+        End If
+        If sheet Is Nothing OrElse detection Is Nothing Then Return
         Dim scale As Double = Math.Min(sheetPreview.ClientSize.Width / CDbl(sheet.Width), sheetPreview.ClientSize.Height / CDbl(sheet.Height))
         Dim offsetX = (sheetPreview.ClientSize.Width - sheet.Width * scale) / 2
         Dim offsetY = (sheetPreview.ClientSize.Height - sheet.Height * scale) / 2
-        Using pen As New Pen(Color.Cyan, 2), brush As New SolidBrush(Color.Cyan)
-            Dim bounds = recognized.Select(Function(g) g.Bounds).ToArray()
-            For i As Integer = 0 To 9
-                Dim r As New RectangleF(CSng(offsetX + bounds(i).X * scale), CSng(offsetY + bounds(i).Y * scale), CSng(bounds(i).Width * scale), CSng(bounds(i).Height * scale))
+        ' Every found box with its box number and the number it is set to
+        ' (cyan = used, orange = not used).
+        For i As Integer = 0 To detection.Candidates.Length - 1
+            Dim bounds = detection.Candidates(i).Bounds
+            Dim assigned = detection.Assignment(i)
+            Using pen As New Pen(If(assigned >= 0, Color.Cyan, Color.Orange), 2), brush As New SolidBrush(If(assigned >= 0, Color.Cyan, Color.Orange))
+                Dim r As New RectangleF(CSng(offsetX + bounds.X * scale), CSng(offsetY + bounds.Y * scale), CSng(bounds.Width * scale), CSng(bounds.Height * scale))
                 e.Graphics.DrawRectangle(pen, r.X, r.Y, r.Width, r.Height)
-                e.Graphics.DrawString(i.ToString(), Font, brush, r.Location)
-            Next
-        End Using
+                e.Graphics.DrawString("Box " & (i + 1).ToString() & ": " & If(assigned >= 0, assigned.ToString(), "not used"), Font, brush, r.Location)
+            End Using
+        Next
     End Sub
 
     Public Function TakeImages() As Image()
@@ -283,6 +457,7 @@ Public Class formDigitSheetImport
 
     Protected Overrides Sub Dispose(disposing As Boolean)
         If disposing Then
+            ClearPickers()
             ClearDigits()
             sheetPreview.Image = Nothing
             If sheet IsNot Nothing Then sheet.Dispose()

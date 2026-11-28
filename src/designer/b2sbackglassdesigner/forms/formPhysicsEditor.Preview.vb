@@ -63,7 +63,9 @@ Public Partial Class formPhysicsEditor
             ResultPivotPhysicsResponseMode, ResultPivotPhysicsKnockdownAngle, ResultPivotPhysicsKnockdownDuration, ResultPivotPhysicsResetDelay,
             ResultGravity, ResultFlipperStrength,
             ResultBoundaryBounce, ResultLauncherEnabled, ResultLauncherFollowPivot, ResultLauncherX, ResultLauncherY,
-            ResultLauncherAngle, ResultLauncherStrength, ResultLauncherRandomAngle, ResultLauncherRandomStrength, ResultLauncherCaptureRadius}
+            ResultLauncherAngle, ResultLauncherStrength, ResultLauncherRandomAngle, ResultLauncherRandomStrength, ResultLauncherCaptureRadius,
+            ResultLauncher2Enabled, ResultLauncher2X, ResultLauncher2Y, ResultLauncher2Angle, ResultLauncher2Strength,
+            ResultLauncher2RandomAngle, ResultLauncher2RandomStrength, ResultLauncher2CaptureRadius}
             s.Append(value).Append("|")
         Next
         For Each targetName As String In ResultPivotTargetNames.OrderBy(Function(name) name)
@@ -173,6 +175,12 @@ Public Partial Class formPhysicsEditor
                 .Angle = ResultLauncherAngle, .Strength = ResultLauncherStrength, .RandomAngle = ResultLauncherRandomAngle,
                 .RandomStrength = ResultLauncherRandomStrength, .CaptureRadius = ResultLauncherCaptureRadius, .FollowPivot = ResultLauncherFollowPivot}
         End If
+        Dim launcher2 As PhysicsPreview.B2SData.PhysicsLauncher = Nothing
+        If ResultLauncherEnabled AndAlso ResultLauncher2Enabled Then
+            launcher2 = New PhysicsPreview.B2SData.PhysicsLauncher With {.Origin = New PointF(ResultLauncher2X, ResultLauncher2Y),
+                .Angle = ResultLauncher2Angle, .Strength = ResultLauncher2Strength, .RandomAngle = ResultLauncher2RandomAngle,
+                .RandomStrength = ResultLauncher2RandomStrength, .CaptureRadius = ResultLauncher2CaptureRadius}
+        End If
         Dim ballBounds As New Rectangle(sourceBall.Location, sourceBall.Size)
         If ResultLauncherEnabled AndAlso ResultLauncherFollowPivot Then
             ballBounds.Location = New Point(CInt(Math.Round(ResultLauncherX - ballBounds.Width / 2.0F)),
@@ -181,7 +189,7 @@ Public Partial Class formPhysicsEditor
         testSession.Body.RollEnabled = ResultRollEnabled
         testSession.Configure(ballBounds, New RectangleF(PointF.Empty, canvas.AuthoredSize), ResultGravity, ResultFlipperStrength,
                               ResultBoundaryBounce, ResultBoundaryPaths, ResultObstacles, zones, launcher, ResultBoundarySegmentBounces, reset,
-                              ResultObstacleBounces, targetNames, ResultFlipperName)
+                              ResultObstacleBounces, targetNames, ResultFlipperName, launcher2)
         testSignature = signature
         canvas.PreviewPivot = testSession.Pivot : canvas.PreviewPivotName = ResultFlipperName
         canvas.PreviewPivots.Clear()

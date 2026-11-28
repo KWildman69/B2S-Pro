@@ -142,7 +142,7 @@ Write-Output "Test runner: $testOutput"
 
 if ($IncludeLocalPackage) {
     $packages = @(
-        (Join-Path $AssetRoot 'B2S-Pro-Backglass-2.3.0.zip'),
+        (Join-Path $AssetRoot 'B2S-Pro-Backglass-2.4.0.zip'),
         (Join-Path $AssetRoot 'B2S-Pro-Server-3.0.16.zip')
     )
     foreach ($package in $packages) {

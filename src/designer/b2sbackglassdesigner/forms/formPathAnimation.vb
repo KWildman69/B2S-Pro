@@ -633,10 +633,16 @@ Public Class formPathAnimation
                 .RandomStrength = info.PhysicsLauncherRandomStrength, .CaptureRadius = info.PhysicsLauncherCaptureRadius,
                 .FollowPivot = info.PhysicsLauncherFollowPivot}
         End If
+        Dim launcher2 As PhysicsPreview.B2SData.PhysicsLauncher = Nothing
+        If info.PhysicsLauncherEnabled AndAlso info.PhysicsLauncher2Enabled Then
+            launcher2 = New PhysicsPreview.B2SData.PhysicsLauncher With {.Origin = New PointF(info.PhysicsLauncher2X, info.PhysicsLauncher2Y),
+                .Angle = info.PhysicsLauncher2Angle, .Strength = info.PhysicsLauncher2Strength, .RandomAngle = info.PhysicsLauncher2RandomAngle,
+                .RandomStrength = info.PhysicsLauncher2RandomStrength, .CaptureRadius = info.PhysicsLauncher2CaptureRadius}
+        End If
         riderPhysics = New PhysicsPreview.B2SData()
         riderPhysics.Configure(Rectangle.Round(riderTestRect), playBounds, info.PhysicsGravity, info.PhysicsFlipperStrength,
                                info.PhysicsBoundaryBounce, info.PhysicsBoundaryPaths, info.PhysicsObstacles, zones, launcher,
-                               info.PhysicsBoundarySegmentBounces, True, info.PhysicsObstacleBounces)
+                               info.PhysicsBoundarySegmentBounces, True, info.PhysicsObstacleBounces, secondLauncher:=launcher2)
         riderPhysics.ReleaseAtCurrentPosition()
         riderPhysicsPendingSeconds = 0.0R
     End Sub

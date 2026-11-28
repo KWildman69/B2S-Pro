@@ -162,7 +162,8 @@ Namespace PhysicsPreview
                              ByVal segmentBounces As List(Of List(Of Single)), ByVal reset As Boolean,
                              Optional ByVal obstacleBounces As List(Of Single) = Nothing,
                              Optional ByVal pivotTargetNames As List(Of String) = Nothing,
-                             Optional ByVal primaryPivotName As String = Nothing)
+                             Optional ByVal primaryPivotName As String = Nothing,
+                             Optional ByVal secondLauncher As PhysicsLauncher = Nothing)
             Body.Left = ballBounds.Left : Body.Top = ballBounds.Top
             Body.Width = ballBounds.Width : Body.Height = ballBounds.Height
             If reset OrElse state Is Nothing Then
@@ -170,7 +171,8 @@ Namespace PhysicsPreview
                 Body.RollAngle = 0.0F
             End If
             Dim replacement As New PhysicsBallState(Body, If(primaryPivotName, String.Empty), playBounds,
-                                                    gravity, strength, bounce, paths, obstacles, zones, launcher, segmentBounces, obstacleBounces, pivotTargetNames)
+                                                    gravity, strength, bounce, paths, obstacles, zones, launcher, segmentBounces, obstacleBounces, pivotTargetNames,
+                                                    If(launcher Is Nothing, Nothing, secondLauncher))
             If state IsNot Nothing Then
                 If Not reset Then replacement.KeepPreviewMotion(state)
                 state.Dispose()

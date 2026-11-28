@@ -65,6 +65,11 @@
         ' Reel glass sliders (the Reel Glass Lab), used by every reel style.
         ' Neutral changes nothing; Behind glass files without them use the lab defaults.
         Public BehindGlass As ReelBehindGlass.Settings = ReelBehindGlass.Settings.Neutral()
+        ' B2S Pro "Digits only": no reel paper or 3D drum, only the numbers over
+        ' the artwork (ReelDigitsOnly). Off is the previous look; files without it are unchanged.
+        Public DigitsOnly As Boolean = False
+        ' Digits only number colour (ReelDigitsColor). Color.Empty = the picture's own ink.
+        Public DigitsColor As Color = Color.Empty
 
 
         Public PerfectScaleWidthFix As Boolean = False
@@ -117,7 +122,16 @@
             Reel3DDividers = source.Reel3DDividers
             Reel3DDividerWidth = source.Reel3DDividerWidth
             BehindGlass = If(source.BehindGlass Is Nothing, ReelBehindGlass.Settings.Neutral(), source.BehindGlass.Clone())
+            DigitsOnly = source.DigitsOnly
+            DigitsColor = source.DigitsColor
         End Sub
+
+        ' The 3D look is not drawn on a Digits only reel (its settings are kept).
+        Public ReadOnly Property Reel3DShown As Boolean
+            Get
+                Return Reel3DEnabled AndAlso Not DigitsOnly
+            End Get
+        End Property
 
         ' property for internal use
 

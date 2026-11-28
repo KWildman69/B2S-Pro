@@ -22,6 +22,15 @@ Public Class formSetReelIllumination
     Private ReadOnly numReelGlass As New NumericUpDown()
     Private ReadOnly cmbGlassStyle As New ComboBox()
     Private ReadOnly chkReelDividers As New CheckBox()
+    ' Digits only: no reel paper or 3D drum, only the numbers over the artwork.
+    Private ReadOnly chkDigitsOnly As New CheckBox()
+    Private digitsGroup As GroupBox = Nothing
+    ' Digits only number colour: Color.Empty keeps the digit pictures' own ink.
+    Private digitsColorValue As Color = Color.Empty
+    Private ReadOnly btnDigitsColor As New Button()
+    Private ReadOnly btnDigitsOriginal As New Button()
+    Private ReadOnly digitsSwatch As New Panel()
+    Private ReadOnly digitsTip As New ToolTip()
     Private ReadOnly trackReelDividerWidth As New TrackBar()
     Private ReadOnly numReelDividerWidth As New NumericUpDown()
     ' Behind glass style: the Reel Glass Lab sliders, in the lab's order.
@@ -58,6 +67,33 @@ Public Class formSetReelIllumination
                                     ByVal reel3DDividers As Boolean,
                                     ByVal reel3DDividerWidth As Integer,
                                     ByVal glassSettings As ReelBehindGlass.Settings)
+
+    ' The selected reel's Digits only setting; set before ShowDialog, read after.
+    ' Changes while the window is open are sent with DigitsOnlyChanged.
+    Public Event DigitsOnlyChanged(ByVal digitsOnly As Boolean)
+    Public Property DigitsOnly As Boolean
+        Get
+            Return chkDigitsOnly.Checked
+        End Get
+        Set(ByVal value As Boolean)
+            Dim wasIgnoring As Boolean = ignoreChanges
+            ignoreChanges = True
+            chkDigitsOnly.Checked = value
+            ignoreChanges = wasIgnoring
+            UpdateReel3DEnabledState()
+        End Set
+    End Property
+
+    Public Event DigitsColorChanged(ByVal numberColor As Color)
+    Public Property DigitsColor As Color
+        Get
+            Return digitsColorValue
+        End Get
+        Set(ByVal value As Color)
+            digitsColorValue = value
+            UpdateDigitsSwatch()
+        End Set
+    End Property
 
     Public Sub New()
         InitializeComponent()
@@ -335,6 +371,36 @@ Public Class formSetReelIllumination
         dividerGroup.BringToFront()
         rollTimeTip.SetToolTip(chkReelDividers, "A black line centred between the numbers, so each number looks like its own reel.")
 
+        digitsGroup = New GroupBox() With {
+            .Text = "DIGITS ONLY",
+            .Location = New Point(10, 427),
+            .Size = New Size(227, 78)
+        }
+        chkDigitsOnly.Text = "Only the numbers, no reel"
+        chkDigitsOnly.AutoSize = True
+        chkDigitsOnly.Location = New Point(12, 22)
+        ' Number colour: the same colour window as Change LED color.
+        btnDigitsColor.Text = "Colour..."
+        btnDigitsColor.SetBounds(12, 45, 78, 24)
+        digitsSwatch.SetBounds(96, 47, 22, 20)
+        digitsSwatch.BorderStyle = BorderStyle.FixedSingle
+        btnDigitsOriginal.Text = "Original"
+        btnDigitsOriginal.SetBounds(124, 45, 78, 24)
+        digitsGroup.Controls.Add(chkDigitsOnly)
+        digitsGroup.Controls.Add(btnDigitsColor)
+        digitsGroup.Controls.Add(digitsSwatch)
+        digitsGroup.Controls.Add(btnDigitsOriginal)
+        Controls.Add(digitsGroup)
+        rollTimeTip.SetToolTip(chkDigitsOnly, "This reel shows only its numbers over the backglass: the white of the digit pictures is see-through and the 3D reel look is not drawn.")
+        rollTimeTip.SetToolTip(btnDigitsColor, "Pick the colour of the numbers.")
+        rollTimeTip.SetToolTip(btnDigitsOriginal, "Use the digit pictures' own colour.")
+        AddHandler chkDigitsOnly.CheckedChanged, AddressOf DigitsOnlyValueChanged
+        AddHandler btnDigitsColor.Click, AddressOf DigitsColor_Click
+        AddHandler btnDigitsOriginal.Click, Sub()
+                                                SetDigitsColor(Color.Empty)
+                                            End Sub
+        UpdateDigitsSwatch()
+
         Dim neutral As New Label() With {
             .Text = "4000 K is neutral. Higher roll time = slower reels (all reels on this backglass).",
             .Dock = DockStyle.Fill,
@@ -380,7 +446,7 @@ Public Class formSetReelIllumination
     ' window is too short for every slider, the box scrolls inside itself.
     Private Sub BuildResizingLayout(ByVal dividerGroup As GroupBox, ByVal reelGroup As GroupBox)
         SuspendLayout()
-        For Each child As Control In New Control() {grpGeneral, dividerGroup, reelGroup, glassGroup, btnTestSpin, btnOk, btnCancel}
+        For Each child As Control In New Control() {grpGeneral, dividerGroup, digitsGroup, reelGroup, glassGroup, btnTestSpin, btnOk, btnCancel}
             Controls.Remove(child)
         Next
 
@@ -407,8 +473,11 @@ Public Class formSetReelIllumination
         grpGeneral.Anchor = AnchorStyles.Top Or AnchorStyles.Left
         dividerGroup.Location = New Point(10, 301)
         dividerGroup.Anchor = AnchorStyles.Top Or AnchorStyles.Left
+        digitsGroup.Location = New Point(10, 427)
+        digitsGroup.Anchor = AnchorStyles.Top Or AnchorStyles.Left
         left.Controls.Add(grpGeneral)
         left.Controls.Add(dividerGroup)
+        left.Controls.Add(digitsGroup)
         root.Controls.Add(left, 0, 0)
 
         reelGroup.Dock = DockStyle.Fill
@@ -575,8 +644,52 @@ Public Class formSetReelIllumination
         RaiseLivePreview()
     End Sub
 
+    Private Sub DigitsOnlyValueChanged(ByVal sender As Object, ByVal e As EventArgs)
+        UpdateReel3DEnabledState()
+        If ignoreChanges Then Return
+        IsDirty = True
+        RaiseEvent DigitsOnlyChanged(chkDigitsOnly.Checked)
+        If testSpinWindow IsNot Nothing AndAlso Not testSpinWindow.IsDisposed Then testSpinWindow.SettingsChanged()
+    End Sub
+
+    Private Sub DigitsColor_Click(ByVal sender As Object, ByVal e As EventArgs)
+        Dim startColor As Color = digitsColorValue
+        Using picker As New formSetLEDColor()
+            ' Live preview while the colour bar moves, as Change LED color does.
+            AddHandler picker.ColorChanged, Sub(s As Object, args As formSetLEDColor.LEDColorEventArgs)
+                                                SetDigitsColor(args.Color)
+                                            End Sub
+            Dim chosen As Color = If(startColor.IsEmpty, Color.Black, startColor)
+            If picker.ShowDialog(Me, chosen) = DialogResult.OK Then
+                SetDigitsColor(Color.FromArgb(255, chosen.R, chosen.G, chosen.B))
+            Else
+                SetDigitsColor(startColor)
+            End If
+        End Using
+    End Sub
+
+    Private Sub SetDigitsColor(ByVal numberColor As Color)
+        If Not numberColor.IsEmpty Then numberColor = Color.FromArgb(255, numberColor.R, numberColor.G, numberColor.B)
+        digitsColorValue = numberColor
+        UpdateDigitsSwatch()
+        If ignoreChanges Then Return
+        IsDirty = True
+        RaiseEvent DigitsColorChanged(digitsColorValue)
+        If testSpinWindow IsNot Nothing AndAlso Not testSpinWindow.IsDisposed Then testSpinWindow.SettingsChanged()
+    End Sub
+
+    Private Sub UpdateDigitsSwatch()
+        ' Empty = the pictures' own colour: shown as the window colour.
+        digitsSwatch.BackColor = If(digitsColorValue.IsEmpty, SystemColors.Control, digitsColorValue)
+        digitsTip.SetToolTip(digitsSwatch, If(digitsColorValue.IsEmpty, "Original colour", "Number colour"))
+    End Sub
+
     Private Sub UpdateReel3DEnabledState()
-        Dim enabled As Boolean = chkReel3D.Checked
+        ' A Digits only reel draws no 3D look; its 3D settings are kept unchanged.
+        chkReel3D.Enabled = Not chkDigitsOnly.Checked
+        btnDigitsColor.Enabled = chkDigitsOnly.Checked
+        btnDigitsOriginal.Enabled = chkDigitsOnly.Checked
+        Dim enabled As Boolean = chkReel3D.Checked AndAlso Not chkDigitsOnly.Checked
         ' Every setting works with every reel style.
         For Each slider As TrackBar In glassBars
             slider.Enabled = enabled
@@ -855,7 +968,7 @@ Friend Class ReelTestSpinWindow
         frame = New Bitmap(frameWidth, frameHeight, Imaging.PixelFormat.Format32bppArgb)
         Dim overlay As Bitmap = Nothing
         Try
-            If score.Reel3DEnabled Then
+            If score.Reel3DShown Then
                 overlay = New Bitmap(frameWidth, frameHeight, Imaging.PixelFormat.Format32bppArgb)
                 Using og As Graphics = Graphics.FromImage(overlay)
                     og.Clear(Color.Transparent)
@@ -872,7 +985,8 @@ Friend Class ReelTestSpinWindow
                 End Using
             End If
             Using g As Graphics = Graphics.FromImage(frame)
-                g.Clear(Color.Black)
+                ' A Digits only reel has no paper: show its numbers on a light grey card.
+                g.Clear(If(score.DigitsOnly, Color.Silver, Color.Black))
                 g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
                 g.PixelOffsetMode = Drawing2D.PixelOffsetMode.HighQuality
                 For i As Integer = 0 To digits - 1
@@ -905,7 +1019,7 @@ Friend Class ReelTestSpinWindow
     End Sub
 
     Private Function RenderDigit(ByVal digit As Integer, ByVal roll As Double, ByVal size As Size) As Image
-        If score.Reel3DEnabled AndAlso (score.Reel3DStyle = ReelRealistic.StyleRealistic OrElse score.Reel3DStyle = ReelBehindGlass.Style) AndAlso numberSet IsNot Nothing Then
+        If score.Reel3DShown AndAlso (score.Reel3DStyle = ReelRealistic.StyleRealistic OrElse score.Reel3DStyle = ReelBehindGlass.Style) AndAlso numberSet IsNot Nothing Then
             Return B2SPictureBox.RenderRealisticReelDigit(score, numberSet, size, digit, roll)
         End If
         ' Classic: the number jumps at each step, sized and lit like the Designer preview.
@@ -924,14 +1038,14 @@ Friend Class ReelTestSpinWindow
                 reelImage = illuminated
             End If
         End If
-        If score.Reel3DEnabled Then
+        If score.Reel3DShown Then
             Dim enhanced As Bitmap = B2SPictureBox.RenderClassicReel(score, reelImage)
             If enhanced IsNot Nothing Then
                 reelImage.Dispose()
                 reelImage = enhanced
             End If
         End If
-        Return reelImage
+        Return B2SPictureBox.SeeThroughIfDigitsOnly(score, reelImage)
     End Function
 
     Protected Overrides Sub OnFormClosed(ByVal e As FormClosedEventArgs)

@@ -514,6 +514,7 @@ Public Class B2SPictureBox
         hash = MixVisualHash(hash, CInt(bulb.FontSize * 100.0F))
         hash = MixVisualHash(hash, CInt(bulb.FontStyle))
         hash = MixVisualHash(hash, CInt(bulb.TextAlignment))
+        hash = MixVisualHash(hash, If(bulb.TextVertical, 1, 0))
         hash = MixVisualHash(hash, CInt(Math.Round(bulb.TextBend * 1000.0F)))
         hash = MixVisualHash(hash, CInt(Math.Round(bulb.TextPerspectiveDepth * 1000.0F)))
         hash = MixVisualHash(hash, CInt(Math.Round(bulb.TextPerspectiveLeftScale * 1000.0F)))
@@ -578,6 +579,8 @@ Public Class B2SPictureBox
                 hash = MixVisualHash(hash, CInt(score.ReelIlluLocation))
                 hash = MixVisualHash(hash, score.ReelIlluIntensity)
                 hash = MixVisualHash(hash, If(score.Reel3DEnabled, 1, 0))
+                hash = MixVisualHash(hash, If(score.DigitsOnly, 1, 0))
+                hash = MixVisualHash(hash, score.DigitsColor.ToArgb())
                 hash = MixVisualHash(hash, score.Reel3DBrightness)
                 hash = MixVisualHash(hash, score.Reel3DTemperature)
                 hash = MixVisualHash(hash, score.Reel3DDepth)
@@ -942,13 +945,13 @@ Public Class B2SPictureBox
                                     ' turned (or shaped) text is drawn as a GDI+ outline instead.
                                     If shape.IsFlat AndAlso lightFrameState Is Nothing Then
                                         Dim horizontal As TextFormatFlags = If(.TextAlignment = Illumination.eTextAlignment.Left, TextFormatFlags.Left, If(.TextAlignment = Illumination.eTextAlignment.Right, TextFormatFlags.Right, TextFormatFlags.HorizontalCenter))
-                                        TextRenderer.DrawText(pe.Graphics, .Text, font, rect, framecolor, TextFormatFlags.VerticalCenter Or horizontal Or TextFormatFlags.NoPrefix)
+                                        TextRenderer.DrawText(pe.Graphics, .DrawnText(), font, rect, framecolor, TextFormatFlags.VerticalCenter Or horizontal Or TextFormatFlags.NoPrefix)
                                     Else
                                         ' Same bent/perspective outline the exported light image uses.
                                         Dim textState As Drawing2D.GraphicsState = pe.Graphics.Save()
                                         pe.Graphics.TranslateTransform(rect.X, rect.Y)
                                         pe.Graphics.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
-                                        Using shaped As Drawing2D.GraphicsPath = Illumination.Create.CreateShapedTextPath(pe.Graphics, .Text, font, .TextAlignment, New Rectangle(0, 0, rect.Width, rect.Height), shape)
+                                        Using shaped As Drawing2D.GraphicsPath = Illumination.Create.CreateShapedTextPath(pe.Graphics, .DrawnText(), font, .TextAlignment, New Rectangle(0, 0, rect.Width, rect.Height), shape)
                                             Using textBrush As New SolidBrush(framecolor)
                                                 pe.Graphics.FillPath(textBrush, shaped)
                                             End Using
@@ -1619,7 +1622,7 @@ Public Class B2SPictureBox
     ' Realistic 3D reel style: the preview number (0) on its drum with 1 above
     ' and 9 below, lit like the exported reel images. Nothing = draw Classic.
     Private Function CreateRealisticReelDigit(ByVal score As ReelAndLED.ScoreInfo, ByVal size As Size) As Bitmap
-        If score Is Nothing OrElse Not score.Reel3DEnabled OrElse
+        If score Is Nothing OrElse Not score.Reel3DShown OrElse
            (score.Reel3DStyle <> ReelRealistic.StyleRealistic AndAlso score.Reel3DStyle <> ReelBehindGlass.Style) Then Return Nothing
         Dim images As Image() = CreateReelNumberSet(score, Function(image, intensity, location) Lights.DrawIlluminatedReelImage(image, intensity, location), {8, 9, 0, 1, 2})
         If images Is Nothing Then Return Nothing
@@ -1722,6 +1725,17 @@ Public Class B2SPictureBox
         End If
     End Sub
 
+    ' Digits only reel: the reel picture's white paper becomes see-through
+    ' (ReelImageSizing.SeeThroughDigit, as the Server and plugin draw it).
+    ' Returns the new picture and disposes the old one; otherwise unchanged.
+    Friend Shared Function SeeThroughIfDigitsOnly(ByVal score As ReelAndLED.ScoreInfo, ByVal reelImage As Image) As Image
+        If score Is Nothing OrElse Not score.DigitsOnly OrElse reelImage Is Nothing Then Return reelImage
+        Dim seeThrough As Bitmap = ReelImageSizing.SeeThroughDigit(reelImage, score.DigitsColor)
+        If seeThrough Is Nothing Then Return reelImage
+        reelImage.Dispose()
+        Return seeThrough
+    End Function
+
     Private Function CreateScoreContentBitmap(ByVal score As ReelAndLED.ScoreInfo,
                                               ByRef glassOverlay As Bitmap) As Bitmap
         glassOverlay = Nothing
@@ -1747,7 +1761,7 @@ Public Class B2SPictureBox
                     reelImage = illuminated
                 End If
             End If
-            If score.Reel3DEnabled Then
+            If score.Reel3DShown Then
                 Dim enhanced As Bitmap = CreateRealisticReelDigit(score, newSize)
                 If enhanced Is Nothing Then enhanced = RenderClassicReel(score, reelImage)
                 If enhanced IsNot Nothing Then
@@ -1755,6 +1769,7 @@ Public Class B2SPictureBox
                     reelImage = enhanced
                 End If
             End If
+            reelImage = SeeThroughIfDigitsOnly(score, reelImage)
             scoreBitmap = New Bitmap(Math.Max(2, rect.Width), Math.Max(2, rect.Height), Imaging.PixelFormat.Format32bppArgb)
             Using sg As Graphics = Graphics.FromImage(scoreBitmap)
                 sg.Clear(Color.Transparent)
@@ -1765,7 +1780,7 @@ Public Class B2SPictureBox
                     x += width + score.Spacing / 2.0F
                 Next
             End Using
-            If score.Reel3DEnabled Then
+            If score.Reel3DShown Then
                 glassOverlay = New Bitmap(scoreBitmap.Width, scoreBitmap.Height, Imaging.PixelFormat.Format32bppArgb)
                 Using overlayGraphics As Graphics = Graphics.FromImage(glassOverlay)
                     overlayGraphics.Clear(Color.Transparent)
@@ -1872,7 +1887,7 @@ Public Class B2SPictureBox
                     reelImage = illuminated
                 End If
             End If
-            If score.Reel3DEnabled Then
+            If score.Reel3DShown Then
                 Dim enhanced As Bitmap = CreateRealisticReelDigit(score, newSize)
                 If enhanced Is Nothing Then enhanced = RenderClassicReel(score, reelImage)
                 If enhanced IsNot Nothing Then
@@ -1880,6 +1895,7 @@ Public Class B2SPictureBox
                     reelImage = enhanced
                 End If
             End If
+            reelImage = SeeThroughIfDigitsOnly(score, reelImage)
             Using scoreBitmap As New Bitmap(Math.Max(2, rect.Width), Math.Max(2, rect.Height), Imaging.PixelFormat.Format32bppArgb)
                 Using sg As Graphics = Graphics.FromImage(scoreBitmap)
                     sg.Clear(Color.Transparent)
@@ -1891,7 +1907,7 @@ Public Class B2SPictureBox
                     Next
                 End Using
                 DrawPerspectiveBitmap(graphics, scoreBitmap, ScorePerspectivePoints(score, 1.0F))
-                If score.Reel3DEnabled Then
+                If score.Reel3DShown Then
                     Using glassOverlay As New Bitmap(scoreBitmap.Width, scoreBitmap.Height, Imaging.PixelFormat.Format32bppArgb)
                         Using overlayGraphics As Graphics = Graphics.FromImage(glassOverlay)
                             overlayGraphics.Clear(Color.Transparent)
@@ -2224,7 +2240,7 @@ Public Class B2SPictureBox
                                                   bulb.Intensity,
                                                   bulb.LightColor,
                                                   bulb.DodgeColor,
-                                                  If(bulb.Text, String.Empty),
+                                                  If(bulb.DrawnText(), String.Empty),
                                                   font,
                                                   bulb.TextAlignment,
                                                   bulb.IlluMode,

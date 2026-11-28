@@ -1394,6 +1394,16 @@ Public Class formToolLayers
             ball.SnippitInfo.PhysicsLauncherRandomAngle = editor.ResultLauncherRandomAngle
             ball.SnippitInfo.PhysicsLauncherRandomStrength = editor.ResultLauncherRandomStrength
             ball.SnippitInfo.PhysicsLauncherCaptureRadius = editor.ResultLauncherCaptureRadius
+            ball.SnippitInfo.PhysicsLauncher2Enabled = editor.ResultLauncher2Enabled
+            ball.SnippitInfo.PhysicsLauncher2TriggerType = editor.ResultLauncher2TriggerType
+            ball.SnippitInfo.PhysicsLauncher2TriggerID = editor.ResultLauncher2TriggerID
+            ball.SnippitInfo.PhysicsLauncher2X = editor.ResultLauncher2X
+            ball.SnippitInfo.PhysicsLauncher2Y = editor.ResultLauncher2Y
+            ball.SnippitInfo.PhysicsLauncher2Angle = editor.ResultLauncher2Angle
+            ball.SnippitInfo.PhysicsLauncher2Strength = editor.ResultLauncher2Strength
+            ball.SnippitInfo.PhysicsLauncher2RandomAngle = editor.ResultLauncher2RandomAngle
+            ball.SnippitInfo.PhysicsLauncher2RandomStrength = editor.ResultLauncher2RandomStrength
+            ball.SnippitInfo.PhysicsLauncher2CaptureRadius = editor.ResultLauncher2CaptureRadius
             If editor.ResultLauncherEnabled AndAlso editor.ResultLauncherFollowPivot Then
                 ball.Location = New Point(CInt(Math.Round(editor.ResultLauncherX - ball.Size.Width / 2.0F)),
                                           CInt(Math.Round(editor.ResultLauncherY - ball.Size.Height / 2.0F)))
@@ -1724,6 +1734,7 @@ Public Class formToolLayers
             ball.SnippitInfo.PhysicsLauncherRandomAngle = 0.0F
             ball.SnippitInfo.PhysicsLauncherRandomStrength = 0.0F
             ball.SnippitInfo.PhysicsLauncherCaptureRadius = 45.0F
+            ball.SnippitInfo.PhysicsLauncher2Enabled = False
         End If
     End Sub
 
@@ -1768,6 +1779,16 @@ Public Class formToolLayers
             .PhysicsLauncherRandomAngle = source.SnippitInfo.PhysicsLauncherRandomAngle
             .PhysicsLauncherRandomStrength = source.SnippitInfo.PhysicsLauncherRandomStrength
             .PhysicsLauncherCaptureRadius = source.SnippitInfo.PhysicsLauncherCaptureRadius
+            .PhysicsLauncher2Enabled = source.SnippitInfo.PhysicsLauncher2Enabled
+            .PhysicsLauncher2TriggerType = source.SnippitInfo.PhysicsLauncher2TriggerType
+            .PhysicsLauncher2TriggerID = source.SnippitInfo.PhysicsLauncher2TriggerID
+            .PhysicsLauncher2X = source.SnippitInfo.PhysicsLauncher2X
+            .PhysicsLauncher2Y = source.SnippitInfo.PhysicsLauncher2Y
+            .PhysicsLauncher2Angle = source.SnippitInfo.PhysicsLauncher2Angle
+            .PhysicsLauncher2Strength = source.SnippitInfo.PhysicsLauncher2Strength
+            .PhysicsLauncher2RandomAngle = source.SnippitInfo.PhysicsLauncher2RandomAngle
+            .PhysicsLauncher2RandomStrength = source.SnippitInfo.PhysicsLauncher2RandomStrength
+            .PhysicsLauncher2CaptureRadius = source.SnippitInfo.PhysicsLauncher2CaptureRadius
         End With
     End Sub
 

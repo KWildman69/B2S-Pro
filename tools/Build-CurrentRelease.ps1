@@ -224,7 +224,7 @@ foreach ($platform in @('x64', 'x86')) {
 foreach ($name in @('README.md', 'CHANGELOG.md', 'CREDITS.md', 'LICENSE.txt')) {
     Copy-Item -LiteralPath (Join-Path $sourceCopyRoot $name) -Destination $designerRuntimeStage -Force
 }
-$designerZip = Join-Path $buildRoot 'B2S-Pro-Backglass-2.3.0.zip'
+$designerZip = Join-Path $buildRoot 'B2S-Pro-Backglass-2.4.0.zip'
 $designerSidecar = $designerZip + '.sha256'
 New-Zip $designerRuntimeStage $designerZip
 Write-ShaSidecar $designerZip $designerSidecar
@@ -266,7 +266,7 @@ foreach ($path in @($designerZip, $designerSidecar, $serverZip, $serverSidecar))
     Copy-Item -LiteralPath $path -Destination $distRoot -Force
 }
 $selfTest = Join-Path $distRoot 'B2SSetup.SelfTest.exe'
-& $selfTest --self-test (Join-Path $distRoot 'B2S-Pro-Backglass-2.3.0.zip') (Join-Path $distRoot 'B2S-Pro-Server-3.0.16.zip')
+& $selfTest --self-test (Join-Path $distRoot 'B2S-Pro-Backglass-2.4.0.zip') (Join-Path $distRoot 'B2S-Pro-Server-3.0.16.zip')
 if ($LASTEXITCODE -ne 0) { throw "Installer self-test failed with exit code $LASTEXITCODE" }
 Copy-Item -LiteralPath (Join-Path $distRoot 'B2SProSetup.exe') -Destination $publicReleaseRoot -Force
 Copy-Item -LiteralPath (Join-Path $distRoot 'B2SServerSetup.exe') -Destination $publicReleaseRoot -Force
@@ -274,8 +274,8 @@ Copy-Item -LiteralPath (Join-Path $distRoot 'B2SServerSetup.exe') -Destination $
 $publicNames = @(
     'B2SProSetup.exe',
     'B2SServerSetup.exe',
-    'B2S-Pro-Backglass-2.3.0.zip',
-    'B2S-Pro-Backglass-2.3.0.zip.sha256',
+    'B2S-Pro-Backglass-2.4.0.zip',
+    'B2S-Pro-Backglass-2.4.0.zip.sha256',
     'B2S-Pro-Server-3.0.16.zip',
     'B2S-Pro-Server-3.0.16.zip.sha256'
 )
@@ -295,14 +295,14 @@ if (@(Get-ChildItem -LiteralPath $publicReleaseRoot -File).Count -ne $publicName
 $offlineProStage = Join-Path $buildRoot 'offline-pro'
 $offlineServerStage = Join-Path $buildRoot 'offline-server'
 New-Item -ItemType Directory -Path $offlineProStage, $offlineServerStage -Force | Out-Null
-foreach ($name in @('B2SProSetup.exe', 'B2S-Pro-Backglass-2.3.0.zip', 'B2S-Pro-Backglass-2.3.0.zip.sha256', 'B2S-Pro-Server-3.0.16.zip', 'B2S-Pro-Server-3.0.16.zip.sha256')) {
+foreach ($name in @('B2SProSetup.exe', 'B2S-Pro-Backglass-2.4.0.zip', 'B2S-Pro-Backglass-2.4.0.zip.sha256', 'B2S-Pro-Server-3.0.16.zip', 'B2S-Pro-Server-3.0.16.zip.sha256')) {
     Copy-Item -LiteralPath (Join-Path $publicReleaseRoot $name) -Destination $offlineProStage -Force
 }
 foreach ($name in @('B2SServerSetup.exe', 'B2S-Pro-Server-3.0.16.zip', 'B2S-Pro-Server-3.0.16.zip.sha256')) {
     Copy-Item -LiteralPath (Join-Path $publicReleaseRoot $name) -Destination $offlineServerStage -Force
 }
-New-Zip $offlineProStage (Join-Path $privateReleaseRoot 'B2S-Pro-Offline-Setup-2.3.0.zip')
-New-Zip $offlineProStage (Join-Path $privateReleaseRoot 'B2S-Pro-Private-Tester-Package-2.3.0.zip')
+New-Zip $offlineProStage (Join-Path $privateReleaseRoot 'B2S-Pro-Offline-Setup-2.4.0.zip')
+New-Zip $offlineProStage (Join-Path $privateReleaseRoot 'B2S-Pro-Private-Tester-Package-2.4.0.zip')
 New-Zip $offlineServerStage (Join-Path $privateReleaseRoot 'B2S-Server-Offline-Setup-3.0.16.zip')
 Copy-Item -LiteralPath $x64Designer -Destination $handoffRoot -Force
 Copy-Item -LiteralPath $serverDll -Destination $handoffRoot -Force
@@ -324,7 +324,7 @@ foreach ($zipPath in Get-ChildItem -LiteralPath $publicReleaseRoot, $privateRele
     }
     finally { $archive.Dispose() }
 }
-$designerArchive = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $publicReleaseRoot 'B2S-Pro-Backglass-2.3.0.zip'))
+$designerArchive = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $publicReleaseRoot 'B2S-Pro-Backglass-2.4.0.zip'))
 try {
     $designerRuntimeComparisons = @{
         'x64/B2SPro.exe' = $x64Designer

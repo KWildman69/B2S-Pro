@@ -19,6 +19,17 @@ Public Class formPivotAnimation
     Private ReadOnly downTrigger As New TextBox()
     Private ReadOnly upTrigger As New TextBox()
     Private ReadOnly reverseBox As New CheckBox With {.Text = "Reverse trigger: rest while ON, move up while OFF", .AutoSize = True}
+    ' Positions: a disc that turns forward to one of N positions, one trigger ID per position.
+    Private ReadOnly positionCount As New NumericUpDown()
+    Private ReadOnly positionStart As New NumericUpDown()
+    Private ReadOnly positionDirection As New ComboBox()
+    Private ReadOnly positionRangeLabel As New Label With {.ForeColor = Color.White, .Width = 310, .Height = 54}
+    Private ReadOnly previewNextPosition As New Button With {.Text = "Preview Next Position", .Width = 310, .Height = 31}
+    Private previewPositionStep As Boolean
+    ' Arc: positions spread from the down angle (first ID) to the up angle (last ID).
+    Private ReadOnly positionArcBox As New CheckBox With {.Text = "Swing between the two end angles (arc)", .AutoSize = False, .Width = 310, .Height = 30, .ForeColor = Color.White}
+    Private previewArcIndex As Integer = -1
+    Private previewArcStep As Integer = 1
     Private ReadOnly automaticPreview As New Button With {.Text = "Automatic Preview", .Width = 310, .Height = 31}
     Private ReadOnly previewTimer As New Timer With {.Interval = 15}
     Private ReadOnly previewClock As New Stopwatch()
@@ -172,6 +183,32 @@ Public Class formPivotAnimation
         fields.Controls.Add(reverseBox)
         fields.Controls.Add(FieldRow("Down command", downTrigger))
         fields.Controls.Add(FieldRow("Up command", upTrigger))
+        fields.Controls.Add(SectionHeader("POSITIONS (TURNING DISC)"))
+        SetupNumber(positionCount, 0D, 360D, source.SnippitInfo.PivotPositionCount, 0)
+        SetupNumber(positionStart, 1D, 360D, source.SnippitInfo.PivotPositionStart, 0)
+        positionDirection.DropDownStyle = ComboBoxStyle.DropDownList
+        positionDirection.Items.AddRange(New Object() {"Clockwise", "Counter-clockwise"})
+        positionDirection.SelectedIndex = If(source.SnippitInfo.PivotPositionDirection < 0, 1, 0)
+        fields.Controls.Add(FieldRow("Positions (0 = off)", positionCount))
+        fields.Controls.Add(FieldRow("Shown as drawn", positionStart))
+        fields.Controls.Add(FieldRow("Turn direction", positionDirection))
+        positionArcBox.Checked = source.SnippitInfo.PivotPositionArc
+        fields.Controls.Add(positionArcBox)
+        fields.Controls.Add(positionRangeLabel)
+        fields.Controls.Add(previewNextPosition)
+        fields.Controls.Add(New Label With {.Text = "Put the pivot point in the centre of the disc. Each time a position's ID turns on, the disc turns forward to it in the swing time. Off commands are ignored." &
+                                                     " Arc: the first ID sits on the Rest/down angle arm and the last ID on the Other/up limit arm (yellow lines); the pointer moves straight to each position, either way.",
+                                             .ForeColor = Color.White, .Width = 310, .Height = 126})
+        AddHandler positionCount.ValueChanged, Sub() UpdatePositionState()
+        AddHandler positionStart.ValueChanged, Sub() UpdatePositionState()
+        AddHandler positionArcBox.CheckedChanged, Sub()
+                                                      previewArcIndex = -1
+                                                      UpdatePositionState()
+                                                  End Sub
+        AddHandler downAngle.ValueChanged, Sub() UpdatePositionState()
+        AddHandler upAngle.ValueChanged, Sub() UpdatePositionState()
+        AddHandler triggerID.ValueChanged, Sub() UpdatePositionState()
+        AddHandler previewNextPosition.Click, AddressOf PreviewNextPositionClicked
         fields.Controls.Add(SectionHeader("STRIKE A PHYSICS PIVOT"))
         strikeBox.ForeColor = Color.White : strikeBox.AutoSize = False : strikeBox.Width = 310 : strikeBox.Height = 26
         fields.Controls.Add(strikeBox)
@@ -217,6 +254,93 @@ Public Class formPivotAnimation
         AcceptButton = save : CancelButton = cancel
         TriggerTypeChanged(Nothing, EventArgs.Empty)
         UpdatePhysicsOnlyState()
+    End Sub
+
+    ' Positions work with on/off triggers only: ROM solenoid, ROM lamp, B2S ID and SW.
+    Private Function PositionsActive() As Boolean
+        Return Not physicsOnlyBox.Checked AndAlso ReverseTriggerAllowed() AndAlso positionCount.Value >= 2
+    End Function
+
+    Private Function ArcActive() As Boolean
+        Return PositionsActive() AndAlso positionArcBox.Checked
+    End Function
+
+    ' Angle of arc position index (0 = first ID on the down arm, count - 1 = last ID on the up arm).
+    Private Function ArcAngle(ByVal index As Integer) As Single
+        Dim lastIndex As Integer = Math.Max(1, CInt(positionCount.Value) - 1)
+        Return CSng(downAngle.Value) + (CSng(upAngle.Value) - CSng(downAngle.Value)) * index / lastIndex
+    End Function
+
+    Private Sub UpdatePositionState()
+        Dim available As Boolean = Not physicsOnlyBox.Checked AndAlso ReverseTriggerAllowed()
+        positionCount.Enabled = available
+        Dim active As Boolean = PositionsActive()
+        Dim arc As Boolean = ArcActive()
+        positionArcBox.Enabled = active
+        ' The arc's ends come from the two arms, so the drawn position and turn direction are not used.
+        positionStart.Enabled = active AndAlso Not arc
+        positionDirection.Enabled = active AndAlso Not arc
+        previewNextPosition.Enabled = active
+        canvas.ShowArms = arc
+        canvas.ArmDownAngle = CSng(downAngle.Value)
+        canvas.ArmUpAngle = CSng(upAngle.Value)
+        If active Then
+            positionStart.Maximum = positionCount.Value
+            Dim lastID As Integer = CInt(triggerID.Value) + CInt(positionCount.Value) - 1
+            If arc Then
+                positionRangeLabel.Text = "ID " & CInt(triggerID.Value).ToString() & " = down arm (" & downAngle.Value.ToString("0.#") & "°), ID " &
+                                          lastID.ToString() & " = up arm (" & upAngle.Value.ToString("0.#") & "°). Each step turns " &
+                                          (Math.Abs(CDbl(upAngle.Value - downAngle.Value)) / CDbl(positionCount.Value - 1D)).ToString("0.##") & " degrees."
+            Else
+                positionRangeLabel.Text = "Position 1 = ID " & CInt(triggerID.Value).ToString() & ", position " & CInt(positionCount.Value).ToString() &
+                                          " = ID " & lastID.ToString() & ". Each step turns " &
+                                          (360.0R / CDbl(positionCount.Value)).ToString("0.##") & " degrees."
+            End If
+        ElseIf Not available Then
+            positionRangeLabel.Text = "Positions need a ROM solenoid, ROM lamp, B2S ID or SW trigger."
+        Else
+            positionRangeLabel.Text = "Positions off: the pivot swings between its down and up angles."
+        End If
+        ' A turning disc has no down/up swing, automatic swing or reverse trigger.
+        If active Then
+            If automaticBox.Checked Then automaticBox.Checked = False
+            StopAutomaticPreview()
+        End If
+        automaticBox.Enabled = Not physicsOnlyBox.Checked AndAlso Not active
+        downAngle.Enabled = Not physicsOnlyBox.Checked AndAlso (Not active OrElse arc)
+        upAngle.Enabled = Not physicsOnlyBox.Checked AndAlso (Not active OrElse arc)
+        reverseBox.Enabled = Not physicsOnlyBox.Checked AndAlso ReverseTriggerAllowed() AndAlso Not active
+    End Sub
+
+    Private Sub PreviewNextPositionClicked(ByVal sender As Object, ByVal e As EventArgs)
+        If Not PositionsActive() Then Return
+        StopSpinTest()
+        StopStrikeTest(False)
+        If previewRunning AndAlso previewLoops Then StopAutomaticPreview()
+        previewTimer.Stop()
+        previewClock.Reset()
+        If ArcActive() Then
+            ' Step along the arc and bounce back at each arm, like the pointer moving left and right.
+            Dim lastIndex As Integer = CInt(positionCount.Value) - 1
+            If previewArcIndex < 0 OrElse previewArcIndex > lastIndex Then
+                previewArcIndex = 0 : previewArcStep = 1
+            Else
+                If previewArcIndex + previewArcStep > lastIndex OrElse previewArcIndex + previewArcStep < 0 Then previewArcStep = -previewArcStep
+                previewArcIndex += previewArcStep
+            End If
+            previewRunning = True
+            previewLoops = False
+            previewPositionStep = True
+            StartPreviewLeg(previewCurrentAngle, ArcAngle(previewArcIndex))
+            Return
+        End If
+        Dim stepAngle As Single = CSng(360.0R / CDbl(positionCount.Value)) * If(positionDirection.SelectedIndex = 1, -1.0F, 1.0F)
+        ' A click during a step adds one more position to where that step was going.
+        Dim baseAngle As Single = If(previewRunning AndAlso previewPositionStep, previewTargetAngle, previewCurrentAngle)
+        previewRunning = True
+        previewLoops = False
+        previewPositionStep = True
+        StartPreviewLeg(previewCurrentAngle, baseAngle + stepAngle)
     End Sub
 
     Private Function SelectedStrikeTarget() As Illumination.BulbInfo
@@ -436,6 +560,7 @@ Public Class formPivotAnimation
         End If
         If Not physicsOnly Then StopSpinTest()
         UpdateStrikeState()
+        UpdatePositionState()
     End Sub
 
     ' Spins this physics pivot at 900 deg/s and shows it slow down, using the
@@ -524,6 +649,7 @@ Public Class formPivotAnimation
         End If
         previewRunning = True
         previewLoops = True
+        previewPositionStep = False
         automaticPreview.Text = "Stop Automatic Preview"
         SetPreviewAngle(CSng(downAngle.Value))
         StartPreviewLeg(CSng(downAngle.Value), CSng(upAngle.Value))
@@ -539,6 +665,8 @@ Public Class formPivotAnimation
         previewClock.Reset()
         previewRunning = True
         previewLoops = False
+        previewPositionStep = False
+        previewArcIndex = -1
         previewOneShotUp = isUp
         automaticPreview.Text = "Automatic Preview"
         StartPreviewLeg(previewCurrentAngle, targetAngle)
@@ -564,12 +692,15 @@ Public Class formPivotAnimation
                 previewTimer.Stop()
                 previewClock.Reset()
                 previewRunning = False
+                previewPositionStep = False
             End If
         End If
     End Sub
 
     Private Sub PreviewSettingsChanged(ByVal sender As Object, ByVal e As EventArgs)
         If Not previewRunning Then Return
+        ' A position step keeps its own target; the new swing time applies to the next step.
+        If previewPositionStep Then Return
         If Not previewLoops Then
             ' One-time Down/Up preview: continue from the current angle to the
             ' requested position using the changed values.
@@ -591,6 +722,8 @@ Public Class formPivotAnimation
         previewClock.Reset()
         previewRunning = False
         previewLoops = False
+        previewPositionStep = False
+        previewArcIndex = -1
         automaticPreview.Text = "Automatic Preview"
         SetPreviewAngle(0.0F)
     End Sub
@@ -646,6 +779,9 @@ Public Class formPivotAnimation
         If Not physicsOnlyBox.Checked AndAlso enabledBox.Checked AndAlso automaticBox.Checked AndAlso Math.Abs(CSng(upAngle.Value - downAngle.Value)) < 0.1F Then
             MessageBox.Show(Me, "Choose two different angles for the automatic swing.", "Pivot Animation", MessageBoxButtons.OK, MessageBoxIcon.Information) : DialogResult = DialogResult.None : Return
         End If
+        If enabledBox.Checked AndAlso ArcActive() AndAlso Math.Abs(CSng(upAngle.Value - downAngle.Value)) < 0.1F Then
+            MessageBox.Show(Me, "Choose two different end angles for the arc.", "Pivot Animation", MessageBoxButtons.OK, MessageBoxIcon.Information) : DialogResult = DialogResult.None : Return
+        End If
         Dim strikeName As String = String.Empty
         If Not physicsOnlyBox.Checked AndAlso enabledBox.Checked AndAlso strikeBox.Checked Then
             Dim target As Illumination.BulbInfo = SelectedStrikeTarget()
@@ -660,7 +796,8 @@ Public Class formPivotAnimation
             End If
             strikeName = target.Name.Trim()
         End If
-        If Not physicsOnlyBox.Checked AndAlso Not automaticBox.Checked Then upAngle.Value = CDec(DirectedUpAngle())
+        ' An arc keeps both arm angles exactly as set.
+        If Not physicsOnlyBox.Checked AndAlso Not automaticBox.Checked AndAlso Not ArcActive() Then upAngle.Value = CDec(DirectedUpAngle())
         With snippet.SnippitInfo
             .PivotStrikeTarget = strikeName
             .PivotStrikeStrength = CSng(strikeStrength.Value)
@@ -677,7 +814,11 @@ Public Class formPivotAnimation
             .PivotRandomStrength = CSng(randomStrength.Value)
             .PivotTriggerType = triggerType.SelectedIndex : .PivotTriggerID = CInt(triggerID.Value)
             .PivotDownTrigger = downTrigger.Text.Trim() : .PivotUpTrigger = upTrigger.Text.Trim()
-            .PivotTriggerReverse = reverseBox.Checked AndAlso Not physicsOnlyBox.Checked AndAlso ReverseTriggerAllowed()
+            .PivotTriggerReverse = reverseBox.Checked AndAlso Not physicsOnlyBox.Checked AndAlso ReverseTriggerAllowed() AndAlso Not PositionsActive()
+            .PivotPositionCount = If(PositionsActive(), CInt(positionCount.Value), 0)
+            .PivotPositionStart = CInt(Math.Max(1D, Math.Min(positionCount.Value, positionStart.Value)))
+            .PivotPositionDirection = If(positionDirection.SelectedIndex = 1, -1, 1)
+            .PivotPositionArc = ArcActive()
         End With
     End Sub
 
@@ -714,6 +855,7 @@ Public Class formPivotAnimation
         If triggerType.SelectedIndex = 4 Then automaticBox.Checked = True
         triggerID.Enabled = triggerType.SelectedIndex > 0 AndAlso triggerType.SelectedIndex <> 4
         downTrigger.Enabled = named : upTrigger.Enabled = named
+        UpdatePositionState()
     End Sub
 
     Private Class PivotCanvas
@@ -827,6 +969,32 @@ Public Class formPivotAnimation
             Set(value As Single)
                 angleValue = value
                 Invalidate()
+            End Set
+        End Property
+        ' Arc arms: the reference line turned to the down angle and to the up angle.
+        Private showArmsValue As Boolean, armDownValue As Single, armUpValue As Single
+        Public Property ShowArms As Boolean
+            Get
+                Return showArmsValue
+            End Get
+            Set(value As Boolean)
+                showArmsValue = value : Invalidate()
+            End Set
+        End Property
+        Public Property ArmDownAngle As Single
+            Get
+                Return armDownValue
+            End Get
+            Set(value As Single)
+                armDownValue = value : Invalidate()
+            End Set
+        End Property
+        Public Property ArmUpAngle As Single
+            Get
+                Return armUpValue
+            End Get
+            Set(value As Single)
+                armUpValue = value : Invalidate()
             End Set
         End Property
         Public Sub New()
@@ -981,6 +1149,22 @@ Public Class formPivotAnimation
             Using p As New Pen(Color.Cyan, 2) : e.Graphics.DrawEllipse(p, px - 8, py - 8, 16, 16) : e.Graphics.DrawLine(p, px - 12, py, px + 12, py) : e.Graphics.DrawLine(p, px, py - 12, px, py + 12) : End Using
             If Not physicsOnlyValue Then
                 Using p As New Pen(Color.Lime, 2) : e.Graphics.DrawLine(p, px, py, tx, ty) : e.Graphics.DrawEllipse(p, tx - 7, ty - 7, 14, 14) : End Using
+            End If
+            If showArmsValue AndAlso Not physicsOnlyValue Then
+                Dim dx As Double = tx - px, dy As Double = ty - py
+                Dim length As Double = Math.Sqrt(dx * dx + dy * dy)
+                If length < 1.0R Then dx = 0.0R : dy = -60.0R : length = 60.0R
+                Using p As New Pen(Color.Yellow, 2) With {.DashStyle = DashStyle.Dash}
+                    For arm As Integer = 0 To 1
+                        Dim armAngle As Single = If(arm = 0, armDownValue, armUpValue)
+                        Dim radians As Double = armAngle * Math.PI / 180.0R
+                        Dim ax As Single = CSng(px + dx * Math.Cos(radians) - dy * Math.Sin(radians))
+                        Dim ay As Single = CSng(py + dx * Math.Sin(radians) + dy * Math.Cos(radians))
+                        e.Graphics.DrawLine(p, px, py, ax, ay)
+                        e.Graphics.DrawEllipse(p, ax - 6, ay - 6, 12, 12)
+                        e.Graphics.DrawString(If(arm = 0, "first ID", "last ID"), Font, Brushes.Yellow, ax + 8, ay - 8)
+                    Next
+                End Using
             End If
             Dim instruction As String = If(physicsOnlyValue,
                                            "Click once to place the physics hinge. Wheel zooms, right-drag pans.",

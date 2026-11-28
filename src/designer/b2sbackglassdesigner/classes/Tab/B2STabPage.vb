@@ -935,6 +935,8 @@ Public Class B2STabPage
             ' The Test spin window draws this score with the live settings.
             formSetReelIllumination.TestScore = SelectedScore
             formSetReelIllumination.TestIlluminate = AddressOf DrawIlluminatedReelImage
+            formSetReelIllumination.DigitsOnly = SelectedScore.DigitsOnly
+            formSetReelIllumination.DigitsColor = SelectedScore.DigitsColor
             formSetReelIllumination.ShowDialog(Me, reelillulocation, reelillub2sid, reelillub2sidtype, reelillub2svalue, reelilluintensity,
                                                reel3Denabled, reel3Dbrightness, reel3Dtemperature, reel3Ddepth, reel3Dglass,
                                                reel3Dstyle, reel3Dcurve, reel3Dshadow, reel3DglassStyle,
@@ -959,9 +961,25 @@ Public Class B2STabPage
             SelectedScore.Reel3DDividers = reel3Ddividers
             SelectedScore.Reel3DDividerWidth = reel3DdividerWidth
             If glassSettings IsNot Nothing Then SelectedScore.BehindGlass = glassSettings.Clone()
+            SelectedScore.DigitsOnly = formSetReelIllumination.DigitsOnly
+            SelectedScore.DigitsColor = formSetReelIllumination.DigitsColor
             BackglassData.IsDirty = True
             Me.Invalidate()
         End If
+    End Sub
+
+    Private Sub ReelIllumination_DigitsColorChanged(ByVal numberColor As Color) Handles formSetReelIllumination.DigitsColorChanged
+        If SelectedScore Is Nothing Then Return
+        SelectedScore.DigitsColor = numberColor
+        BackglassData.IsDirty = True
+        Me.Refresh()
+    End Sub
+
+    Private Sub ReelIllumination_DigitsOnlyChanged(ByVal digitsOnly As Boolean) Handles formSetReelIllumination.DigitsOnlyChanged
+        If SelectedScore Is Nothing Then Return
+        SelectedScore.DigitsOnly = digitsOnly
+        BackglassData.IsDirty = True
+        Me.Refresh()
     End Sub
 
     Friend Shared Function CenteredFrameLocation(ByVal canvasBounds As Rectangle,

@@ -39,6 +39,17 @@ Public Partial Class formPhysicsEditor
     Private ReadOnly launcherRandomAngleBox As New NumericUpDown()
     Private ReadOnly launcherRandomStrengthBox As New NumericUpDown()
     Private ReadOnly launcherCaptureRadiusBox As New NumericUpDown()
+    ' Optional second launcher on the same ball.
+    Private ReadOnly launcher2EnabledCheck As New CheckBox()
+    Private ReadOnly launcher2TypeBox As New ComboBox()
+    Private ReadOnly launcher2IDBox As New NumericUpDown()
+    Private ReadOnly launcher2XBox As New NumericUpDown()
+    Private ReadOnly launcher2YBox As New NumericUpDown()
+    Private ReadOnly launcher2AngleBox As New NumericUpDown()
+    Private ReadOnly launcher2StrengthBox As New NumericUpDown()
+    Private ReadOnly launcher2RandomAngleBox As New NumericUpDown()
+    Private ReadOnly launcher2RandomStrengthBox As New NumericUpDown()
+    Private ReadOnly launcher2CaptureRadiusBox As New NumericUpDown()
     Private ReadOnly boundaryBox As New ComboBox()
     Private ReadOnly enabledCheck As New CheckBox()
     Private ReadOnly rollBallCheckBox As New CheckBox()
@@ -167,6 +178,37 @@ Public Partial Class formPhysicsEditor
         AddHandler launcherAngleBox.ValueChanged, AddressOf LauncherPreviewChanged
         AddHandler launcherStrengthBox.ValueChanged, AddressOf LauncherPreviewChanged
         AddHandler launcherCaptureRadiusBox.ValueChanged, AddressOf LauncherPreviewChanged
+
+        ' Second launcher: same ball, fixed spot. The ball is held by one launcher
+        ' at a time; each launcher fires only on its own trigger while holding it.
+        launcher2EnabledCheck.Text = "Enable second launcher (same ball)"
+        launcher2EnabledCheck.Checked = ball.SnippitInfo.PhysicsLauncher2Enabled
+        launcher2EnabledCheck.ForeColor = Color.White
+        launcher2EnabledCheck.AutoSize = True
+        launcher2EnabledCheck.Margin = New Padding(8, 8, 5, 0)
+        launcher2TypeBox.DropDownStyle = ComboBoxStyle.DropDownList
+        launcher2TypeBox.Items.AddRange(New Object() {"Solenoid", "B2S ID", "SW", "Lamp"})
+        launcher2TypeBox.SelectedIndex = If(ball.SnippitInfo.PhysicsLauncher2TriggerType = 2, 3, If(ball.SnippitInfo.PhysicsLauncher2TriggerType = 5, 2, If(ball.SnippitInfo.PhysicsLauncher2TriggerType = 3, 1, 0)))
+        launcher2TypeBox.Width = 82
+        launcher2TypeBox.Margin = New Padding(0, 3, 5, 0)
+        ConfigureLauncherBox(launcher2IDBox, 0D, 255D, ball.SnippitInfo.PhysicsLauncher2TriggerID, 0)
+        ' A new second launcher starts beside the first, aimed the mirrored way.
+        Dim newSecond As Boolean = Not ball.SnippitInfo.PhysicsLauncher2Enabled
+        Dim mirroredAngle As Single = 180.0F - CSng(launcherAngleBox.Value)
+        If mirroredAngle > 180.0F Then mirroredAngle -= 360.0F
+        ConfigureLauncherBox(launcher2XBox, -100000D, 100000D, If(newSecond, CSng(launcherXBox.Value) + 80.0F, ball.SnippitInfo.PhysicsLauncher2X), 1)
+        ConfigureLauncherBox(launcher2YBox, -100000D, 100000D, If(newSecond, CSng(launcherYBox.Value), ball.SnippitInfo.PhysicsLauncher2Y), 1)
+        ConfigureLauncherBox(launcher2AngleBox, -360D, 360D, If(newSecond, mirroredAngle, ball.SnippitInfo.PhysicsLauncher2Angle), 1)
+        ConfigureLauncherBox(launcher2StrengthBox, 0D, 10000D, If(newSecond, CSng(launcherStrengthBox.Value), ball.SnippitInfo.PhysicsLauncher2Strength), 0)
+        ConfigureLauncherBox(launcher2RandomAngleBox, 0D, 180D, ball.SnippitInfo.PhysicsLauncher2RandomAngle, 1)
+        ConfigureLauncherBox(launcher2RandomStrengthBox, 0D, 100D, ball.SnippitInfo.PhysicsLauncher2RandomStrength, 1)
+        ConfigureLauncherBox(launcher2CaptureRadiusBox, 5D, 500D, If(newSecond, CSng(launcherCaptureRadiusBox.Value), ball.SnippitInfo.PhysicsLauncher2CaptureRadius), 1)
+        AddHandler launcher2EnabledCheck.CheckedChanged, AddressOf LauncherPreviewChanged
+        AddHandler launcher2XBox.ValueChanged, AddressOf LauncherPreviewChanged
+        AddHandler launcher2YBox.ValueChanged, AddressOf LauncherPreviewChanged
+        AddHandler launcher2AngleBox.ValueChanged, AddressOf LauncherPreviewChanged
+        AddHandler launcher2StrengthBox.ValueChanged, AddressOf LauncherPreviewChanged
+        AddHandler launcher2CaptureRadiusBox.ValueChanged, AddressOf LauncherPreviewChanged
 
         enabledCheck.Text = "Enable ball physics"
         enabledCheck.Checked = ball.SnippitInfo.PhysicsBall
@@ -312,7 +354,14 @@ Public Partial Class formPhysicsEditor
                                                      ToolbarLabel("Launch angle:"), launcherAngleBox, ToolbarLabel("Strength:"), launcherStrengthBox,
                                                      ToolbarLabel("Random angle:"), launcherRandomAngleBox,
                                                      ToolbarLabel("Random strength %:"), launcherRandomStrengthBox,
-                                                     ToolbarLabel("Capture radius:"), launcherCaptureRadiusBox})
+                                                     ToolbarLabel("Capture radius:"), launcherCaptureRadiusBox,
+                                                     SidebarHeader("SECOND LAUNCHER"), launcher2EnabledCheck,
+                                                     ToolbarLabel("Trigger type:"), launcher2TypeBox,
+                                                     ToolbarLabel("Trigger ID:"), launcher2IDBox,
+                                                     ToolbarLabel("Launch angle:"), launcher2AngleBox, ToolbarLabel("Strength:"), launcher2StrengthBox,
+                                                     ToolbarLabel("Random angle:"), launcher2RandomAngleBox,
+                                                     ToolbarLabel("Random strength %:"), launcher2RandomStrengthBox,
+                                                     ToolbarLabel("Capture radius:"), launcher2CaptureRadiusBox})
 
         Dim actions As New TableLayoutPanel With {.Dock = DockStyle.Bottom, .Height = 46, .ColumnCount = 2,
                                                   .Padding = New Padding(0, 6, 0, 0)}
@@ -332,9 +381,10 @@ Public Partial Class formPhysicsEditor
         canvas.Dock = DockStyle.Fill
         canvas.BackglassImage = New Bitmap(backglassImage)
         canvas.AuthoredSize = backglassImage.Size
-        ' Equal-Z snippets are stored front first, as in the main canvas.
-        ' Paint them back first so foreground artwork stays visible here too.
-        For Each snippet As Illumination.BulbInfo In snippets.Reverse().OrderBy(Function(item) item.ZOrder)
+        ' Stack snippets exactly as the main canvas and export do: by the Layers
+        ' panel order (B2SPictureBox.OrderedVisualItems), back first.
+        If Backglass.currentData IsNot Nothing Then Backglass.currentData.EnsureUnifiedLayerDeck()
+        For Each snippet As Illumination.BulbInfo In snippets.OrderByDescending(Function(item) item.LayerOrder)
             If snippet.IsImageSnippit AndAlso snippet.Image IsNot Nothing Then
                 ' Use the same selection alpha as export, retaining source resolution.
                 ' Build it once so masking does not slow the live physics loop.
@@ -400,6 +450,8 @@ Public Partial Class formPhysicsEditor
         AddHandler canvas.BoundaryStructureChanged, AddressOf CanvasBoundaryStructureChanged
         AddHandler canvas.LauncherOriginChanged, AddressOf LauncherOriginDragged
         AddHandler canvas.LauncherAngleChanged, AddressOf LauncherAngleDragged
+        AddHandler canvas.Launcher2OriginChanged, AddressOf Launcher2OriginDragged
+        AddHandler canvas.Launcher2AngleChanged, AddressOf Launcher2AngleDragged
 
         Controls.Add(canvas)
         Controls.Add(help)
@@ -845,6 +897,56 @@ Public Partial Class formPhysicsEditor
             Return CSng(launcherCaptureRadiusBox.Value)
         End Get
     End Property
+    Public ReadOnly Property ResultLauncher2Enabled As Boolean
+        Get
+            Return launcherEnabledCheck.Checked AndAlso launcher2EnabledCheck.Checked
+        End Get
+    End Property
+    Public ReadOnly Property ResultLauncher2TriggerType As Integer
+        Get
+            Return If(launcher2TypeBox.SelectedIndex = 3, 2, If(launcher2TypeBox.SelectedIndex = 2, 5, If(launcher2TypeBox.SelectedIndex = 1, 3, 1)))
+        End Get
+    End Property
+    Public ReadOnly Property ResultLauncher2TriggerID As Integer
+        Get
+            Return CInt(launcher2IDBox.Value)
+        End Get
+    End Property
+    Public ReadOnly Property ResultLauncher2X As Single
+        Get
+            Return CSng(launcher2XBox.Value)
+        End Get
+    End Property
+    Public ReadOnly Property ResultLauncher2Y As Single
+        Get
+            Return CSng(launcher2YBox.Value)
+        End Get
+    End Property
+    Public ReadOnly Property ResultLauncher2Angle As Single
+        Get
+            Return CSng(launcher2AngleBox.Value)
+        End Get
+    End Property
+    Public ReadOnly Property ResultLauncher2Strength As Single
+        Get
+            Return CSng(launcher2StrengthBox.Value)
+        End Get
+    End Property
+    Public ReadOnly Property ResultLauncher2RandomAngle As Single
+        Get
+            Return CSng(launcher2RandomAngleBox.Value)
+        End Get
+    End Property
+    Public ReadOnly Property ResultLauncher2RandomStrength As Single
+        Get
+            Return CSng(launcher2RandomStrengthBox.Value)
+        End Get
+    End Property
+    Public ReadOnly Property ResultLauncher2CaptureRadius As Single
+        Get
+            Return CSng(launcher2CaptureRadiusBox.Value)
+        End Get
+    End Property
 
     Private Sub ConfigureButton(ByVal button As Button, ByVal caption As String, ByVal handler As EventHandler)
         button.Text = caption
@@ -878,7 +980,24 @@ Public Partial Class formPhysicsEditor
         canvas.SetBallPreviewLocation(launcherEnabledCheck.Checked AndAlso launcherFollowPivotCheck.Checked,
                                       canvas.LauncherOrigin)
         strengthBox.Enabled = Not (launcherEnabledCheck.Checked AndAlso launcherFollowPivotCheck.Checked)
+        launcher2EnabledCheck.Enabled = launcherEnabledCheck.Checked
+        canvas.Launcher2Enabled = ResultLauncher2Enabled
+        canvas.Launcher2Origin = New PointF(CSng(launcher2XBox.Value), CSng(launcher2YBox.Value))
+        canvas.Launcher2Angle = CSng(launcher2AngleBox.Value)
+        canvas.Launcher2CaptureRadius = CSng(launcher2CaptureRadiusBox.Value)
         canvas.Invalidate()
+    End Sub
+
+    Private Sub Launcher2AngleDragged(ByVal sender As Object, ByVal e As EventArgs)
+        launcher2AngleBox.Value = Math.Max(launcher2AngleBox.Minimum,
+                                           Math.Min(launcher2AngleBox.Maximum, CDec(Math.Round(canvas.Launcher2Angle, 1))))
+    End Sub
+
+    Private Sub Launcher2OriginDragged(ByVal sender As Object, ByVal e As EventArgs)
+        ' Capture both coordinates first (same reason as LauncherOriginDragged).
+        Dim draggedOrigin As PointF = canvas.Launcher2Origin
+        launcher2XBox.Value = Math.Max(launcher2XBox.Minimum, Math.Min(launcher2XBox.Maximum, CDec(Math.Round(draggedOrigin.X, 1))))
+        launcher2YBox.Value = Math.Max(launcher2YBox.Minimum, Math.Min(launcher2YBox.Maximum, CDec(Math.Round(draggedOrigin.Y, 1))))
     End Sub
 
     Private Sub LauncherAngleDragged(ByVal sender As Object, ByVal e As EventArgs)
@@ -1226,6 +1345,13 @@ Public Partial Class formPhysicsEditor
         Public LauncherAngle As Single
         Public LauncherStrength As Single
         Public LauncherCaptureRadius As Single
+        Public Launcher2Enabled As Boolean
+        Public Launcher2Origin As PointF
+        Public Launcher2Angle As Single
+        Public Launcher2CaptureRadius As Single
+        Private draggingLauncher2Angle As Boolean
+        Private draggingLauncher2Origin As Boolean
+        Private launcher2OriginDragOffset As PointF
         Public Property ActivePathIndex As Integer = 0
         Private selectedIndex As Integer = -1
         Private selectedSegment As Integer = -1
@@ -1373,6 +1499,8 @@ Public Partial Class formPhysicsEditor
         Public Event BoundaryStructureChanged As EventHandler
         Public Event LauncherOriginChanged As EventHandler
         Public Event LauncherAngleChanged As EventHandler
+        Public Event Launcher2OriginChanged As EventHandler
+        Public Event Launcher2AngleChanged As EventHandler
 
         Public Sub SetBallPreviewLocation(ByVal attached As Boolean, ByVal point As PointF)
             For Each item As SceneItem In Scene
@@ -1758,6 +1886,28 @@ Public Partial Class formPhysicsEditor
                     e.Graphics.DrawEllipse(capturePen, LauncherOrigin.X - LauncherCaptureRadius, LauncherOrigin.Y - LauncherCaptureRadius, LauncherCaptureRadius * 2.0F, LauncherCaptureRadius * 2.0F)
                 End Using
             End If
+            If LauncherEnabled AndAlso Launcher2Enabled Then
+                ' Second launcher, drawn the same way in orange.
+                Dim radians As Double = Launcher2Angle * Math.PI / 180.0R
+                Dim directionX As Single = CSng(Math.Cos(radians)), directionY As Single = CSng(Math.Sin(radians))
+                Dim tip As PointF = ArrowTip(Launcher2Origin, Launcher2Angle, scale)
+                Dim headBase As New PointF(tip.X - directionX * 9.0F / scale, tip.Y - directionY * 9.0F / scale)
+                Using launchPen As New Pen(Color.Orange, 2.0F / scale),
+                      headBrush As New SolidBrush(Color.Orange)
+                    e.Graphics.DrawLine(launchPen, Launcher2Origin, headBase)
+                    e.Graphics.FillPolygon(headBrush, New PointF() {
+                        tip,
+                        New PointF(headBase.X - directionY * 4.0F / scale, headBase.Y + directionX * 4.0F / scale),
+                        New PointF(headBase.X + directionY * 4.0F / scale, headBase.Y - directionX * 4.0F / scale)})
+                End Using
+                Dim launchRadius As Single = 4.0F / scale
+                e.Graphics.FillEllipse(Brushes.Orange, Launcher2Origin.X - launchRadius, Launcher2Origin.Y - launchRadius, launchRadius * 2.0F, launchRadius * 2.0F)
+                e.Graphics.DrawString("LAUNCH 2", Font, Brushes.White, Launcher2Origin.X + 10.0F / scale, Launcher2Origin.Y + 4.0F / scale)
+                Using capturePen As New Pen(Color.FromArgb(210, 255, 170, 60), 2.0F / scale)
+                    capturePen.DashStyle = DashStyle.Dash
+                    e.Graphics.DrawEllipse(capturePen, Launcher2Origin.X - Launcher2CaptureRadius, Launcher2Origin.Y - Launcher2CaptureRadius, Launcher2CaptureRadius * 2.0F, Launcher2CaptureRadius * 2.0F)
+                End Using
+            End If
             Dim points As List(Of PointF) = ActivePoints()
             For index As Integer = 0 To points.Count - 1
                 Dim radius As Single = 8.0F / scale
@@ -1787,6 +1937,19 @@ Public Partial Class formPhysicsEditor
             End If
             If e.Button = MouseButtons.Left AndAlso LauncherEnabled AndAlso HitLauncherArrow(authored) Then
                 draggingLauncherAngle = True
+                Capture = True
+                Cursor = Cursors.Hand
+                Return
+            End If
+            If e.Button = MouseButtons.Left AndAlso LauncherEnabled AndAlso Launcher2Enabled AndAlso HitOrigin(Launcher2Origin, authored) Then
+                draggingLauncher2Origin = True
+                launcher2OriginDragOffset = New PointF(Launcher2Origin.X - authored.X, Launcher2Origin.Y - authored.Y)
+                Capture = True
+                Cursor = Cursors.SizeAll
+                Return
+            End If
+            If e.Button = MouseButtons.Left AndAlso LauncherEnabled AndAlso Launcher2Enabled AndAlso HitArrow(Launcher2Origin, Launcher2Angle, authored) Then
+                draggingLauncher2Angle = True
                 Capture = True
                 Cursor = Cursors.Hand
                 Return
@@ -1912,6 +2075,23 @@ Public Partial Class formPhysicsEditor
                 End If
                 Return
             End If
+            If draggingLauncher2Origin Then
+                Dim point As PointF = ClientToAuthored(e.Location)
+                Launcher2Origin = ClampPoint(New PointF(point.X + launcher2OriginDragOffset.X,
+                                                         point.Y + launcher2OriginDragOffset.Y))
+                RaiseEvent Launcher2OriginChanged(Me, EventArgs.Empty)
+                Invalidate()
+                Return
+            End If
+            If draggingLauncher2Angle Then
+                Dim point As PointF = ClientToAuthored(e.Location)
+                If Math.Abs(point.X - Launcher2Origin.X) + Math.Abs(point.Y - Launcher2Origin.Y) > 0.001F Then
+                    Launcher2Angle = CSng(Math.Atan2(point.Y - Launcher2Origin.Y, point.X - Launcher2Origin.X) * 180.0R / Math.PI)
+                    RaiseEvent Launcher2AngleChanged(Me, EventArgs.Empty)
+                    Invalidate()
+                End If
+                Return
+            End If
             Dim points As List(Of PointF) = ActivePoints()
             If dragging AndAlso selectedSwitch >= 0 AndAlso selectedSwitch < SwitchZones.Count Then
                 Dim zone As RectangleF = SwitchZones(selectedSwitch)
@@ -1972,9 +2152,11 @@ Public Partial Class formPhysicsEditor
 
         Protected Overrides Sub OnMouseUp(ByVal e As MouseEventArgs)
             If EndNavigation() Then Return
-            If draggingLauncherAngle OrElse draggingLauncherOrigin Then
+            If draggingLauncherAngle OrElse draggingLauncherOrigin OrElse draggingLauncher2Angle OrElse draggingLauncher2Origin Then
                 draggingLauncherAngle = False
                 draggingLauncherOrigin = False
+                draggingLauncher2Angle = False
+                draggingLauncher2Origin = False
                 Capture = False
                 Cursor = Cursors.Default
             End If
@@ -2111,6 +2293,35 @@ Public Partial Class formPhysicsEditor
             Dim scale As Single = ImageView().Width / AuthoredSize.Width
             Dim radius As Single = 8.0F / Math.Max(0.01F, scale)
             Dim dx As Single = point.X - LauncherOrigin.X, dy As Single = point.Y - LauncherOrigin.Y
+            Return dx * dx + dy * dy <= radius * radius
+        End Function
+
+        ' Second-launcher versions of the arrow/origin helpers above.
+        Private Shared Function ArrowTip(ByVal origin As PointF, ByVal angle As Single, ByVal scale As Single) As PointF
+            Dim radians As Double = angle * Math.PI / 180.0R
+            Dim length As Single = 40.0F / Math.Max(0.01F, scale)
+            Return New PointF(origin.X + CSng(Math.Cos(radians)) * length, origin.Y + CSng(Math.Sin(radians)) * length)
+        End Function
+
+        Private Function HitArrow(ByVal origin As PointF, ByVal angle As Single, ByVal point As PointF) As Boolean
+            If AuthoredSize.Width <= 0 Then Return False
+            Dim scale As Single = ImageView().Width / AuthoredSize.Width
+            Dim tip As PointF = ArrowTip(origin, angle, scale)
+            Dim dx As Single = tip.X - origin.X, dy As Single = tip.Y - origin.Y
+            Dim lengthSquared As Single = dx * dx + dy * dy
+            If lengthSquared <= 0.001F Then Return False
+            Dim fraction As Single = Math.Max(0.0F, Math.Min(1.0F, ((point.X - origin.X) * dx + (point.Y - origin.Y) * dy) / lengthSquared))
+            Dim differenceX As Single = point.X - (origin.X + fraction * dx)
+            Dim differenceY As Single = point.Y - (origin.Y + fraction * dy)
+            Dim tolerance As Single = 10.0F / Math.Max(0.01F, scale)
+            Return differenceX * differenceX + differenceY * differenceY <= tolerance * tolerance
+        End Function
+
+        Private Function HitOrigin(ByVal origin As PointF, ByVal point As PointF) As Boolean
+            If AuthoredSize.Width <= 0 Then Return False
+            Dim scale As Single = ImageView().Width / AuthoredSize.Width
+            Dim radius As Single = 8.0F / Math.Max(0.01F, scale)
+            Dim dx As Single = point.X - origin.X, dy As Single = point.Y - origin.Y
             Return dx * dx + dy * dy <= radius * radius
         End Function
 
