@@ -212,6 +212,61 @@ Public Class B2SPictureBox
     ' Reverse trigger: rest while the trigger is on, move up while it is off.
     Public Property PivotTriggerReverse() As Boolean = False
 
+    ' Positions (B2S Pro only, PivotPositions attribute): a disc that turns on
+    ' its pivot to one of PivotPositionCount evenly spaced positions. Trigger
+    ' PivotPositionFirstID + k turning on sends it forward to position k + 1.
+    ' 0 = not used, every other pivot behaves exactly as before.
+    Public Property PivotPositionCount() As Integer = 0
+    Public Property PivotPositionFirstID() As Integer = 0
+    ' 1 = clockwise, -1 = counter-clockwise.
+    Public Property PivotPositionDirection() As Integer = 1
+    Private pivotPositionCurrent As Integer = 0
+    Private pivotPositionAngle As Single = 0.0F
+    ' Arc (PivotPositionArc="1"): the first ID sits at PivotPositionArcStart, the
+    ' last at PivotPositionArcEnd, the rest evenly between; the pointer moves
+    ' straight to each position, either way. False = the full-turn disc above.
+    Public Property PivotPositionArc() As Boolean = False
+    Public Property PivotPositionArcStart() As Single = 0.0F
+    Public Property PivotPositionArcEnd() As Single = 0.0F
+
+    ' Starts the disc at the position its artwork shows (1-based), unturned.
+    Public Sub InitializePivotPositions(ByVal drawnPosition As Integer)
+        If PivotPositionCount < 2 Then Return
+        pivotPositionCurrent = Math.Max(0, Math.Min(PivotPositionCount - 1, drawnPosition - 1))
+        pivotPositionAngle = 0.0F
+        RotationAngle = 0.0F
+    End Sub
+
+    Public Sub SetPivotPositionTrigger(ByVal id As Integer, ByVal enabled As Boolean)
+        If Me.Parent IsNot Nothing AndAlso Me.Parent.IsHandleCreated AndAlso Me.Parent.InvokeRequired Then
+            Me.Parent.BeginInvoke(New MethodInvoker(Sub() SetPivotPositionTrigger(id, enabled)))
+            Return
+        End If
+        ' Only a trigger turning on moves the disc; off commands leave it where it is.
+        If Not enabled OrElse PivotPositionCount < 2 Then Return
+        Dim index As Integer = id - PivotPositionFirstID
+        If index < 0 OrElse index >= PivotPositionCount Then Return
+        If PivotPositionArc Then
+            pivotPositionCurrent = index
+            pivotPositionAngle = PivotPositionArcStart + (PivotPositionArcEnd - PivotPositionArcStart) * index / (PivotPositionCount - 1)
+            SetPivotRotationTarget(pivotPositionAngle, PivotMoveDuration)
+            Return
+        End If
+        ' Always turn forward, like a motor-driven wheel. The same position
+        ' reported again does not move it.
+        Dim forward As Integer = ((index - pivotPositionCurrent) Mod PivotPositionCount + PivotPositionCount) Mod PivotPositionCount
+        If forward = 0 Then Return
+        pivotPositionCurrent = index
+        ' Keep the running angle small; whole turns look the same.
+        If Math.Abs(pivotPositionAngle) >= 3600.0F Then
+            Dim turns As Single = CSng(Math.Truncate(pivotPositionAngle / 360.0F)) * 360.0F
+            pivotPositionAngle -= turns
+            RotationAngle -= turns
+        End If
+        pivotPositionAngle += If(PivotPositionDirection < 0, -1.0F, 1.0F) * forward * 360.0F / PivotPositionCount
+        SetPivotRotationTarget(pivotPositionAngle, PivotMoveDuration)
+    End Sub
+
     Public Sub SetPivotTriggerState(ByVal enabled As Boolean)
         If Me.Parent IsNot Nothing AndAlso Me.Parent.IsHandleCreated AndAlso Me.Parent.InvokeRequired Then
             Me.Parent.BeginInvoke(New MethodInvoker(Sub() SetPivotTriggerState(enabled)))

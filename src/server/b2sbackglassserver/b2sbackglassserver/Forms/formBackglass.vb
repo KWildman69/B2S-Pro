@@ -802,6 +802,37 @@ Public Class formBackglass
         End Try
     End Sub
 
+    ' B2S Pro "Digits only" reel: everything behind the score, painted into its
+    ' window before the see-through digit (the mirror of DrawUnifiedLayersAboveScore).
+    Private Sub DrawUnifiedLayersBelowScore(ByVal scoreControl As Control, ByVal scoreZOrder As Integer, ByVal e As PaintEventArgs)
+        If formDMD IsNot Nothing AndAlso scoreControl IsNot Nothing AndAlso scoreControl.Parent Is formDMD Then
+            formDMD.DrawUnifiedLayersBelowScore(scoreControl, scoreZOrder, e)
+            Return
+        End If
+        If Not B2SData.UnifiedLayerDeck OrElse scoreControl Is Nothing OrElse scoreControl.Parent IsNot Me OrElse Me.BackgroundImage Is Nothing Then Return
+        Dim state As Drawing2D.GraphicsState = e.Graphics.Save()
+        Try
+            e.Graphics.CompositingMode = Drawing2D.CompositingMode.SourceOver
+            e.Graphics.ResetTransform()
+            e.Graphics.TranslateTransform(-scoreControl.Left, -scoreControl.Top)
+            e.Graphics.SetClip(scoreControl.Bounds, Drawing2D.CombineMode.Replace)
+            If b2sProTransparentCanvasBacking.HasValue Then
+                Using backingBrush As New SolidBrush(b2sProTransparentCanvasBacking.Value)
+                    e.Graphics.FillRectangle(backingBrush, scoreControl.Bounds)
+                End Using
+            End If
+            Using underlayArgs As New PaintEventArgs(e.Graphics, scoreControl.Bounds)
+                Dim deck As Generic.List(Of B2SPictureBox) = OrderedIlluminationDeck()
+                Dim canvasRank As Integer = Math.Max(0, B2SData.CanvasLayerPosition)
+                DrawIlluminationDeckSegment(underlayArgs, deck.Where(Function(image) image.ZOrder < scoreZOrder AndAlso image.ZOrder <= canvasRank))
+                If scoreZOrder > canvasRank Then e.Graphics.DrawImage(Me.BackgroundImage, 0, 0)
+                DrawIlluminationDeckSegment(underlayArgs, deck.Where(Function(image) image.ZOrder > canvasRank AndAlso image.ZOrder < scoreZOrder))
+            End Using
+        Finally
+            e.Graphics.Restore(state)
+        End Try
+    End Sub
+
     Private Sub ApplyUnifiedScoreControlOrder()
         If Not B2SData.UnifiedLayerDeck Then Return
         Dim controls As New Generic.List(Of Control)()
@@ -1275,7 +1306,7 @@ Public Class formBackglass
 
             ' A turned Path Animation snippet reaches past its unturned box; light
             ' the whole area it covers.
-            Dim snippetBounds As Rectangle = If(snippet.PathAnimTransformed, snippet.PathAnimPaintBounds(), Rectangle.Round(snippet.RectangleF))
+            Dim snippetBounds As Rectangle = DynamicLightSnippetBounds(snippet)
             Dim overlap As Rectangle = Rectangle.Intersect(lightBounds, snippetBounds)
             If overlap.Width <= 0 OrElse overlap.Height <= 0 Then Continue For
             ' Skip snippets outside the area being repainted: anything drawn there
@@ -1336,6 +1367,20 @@ Public Class formBackglass
         Next
     End Sub
 
+    ' The screen area a dynamic light treats as the snippet. A turned Path
+    ' Animation snippet uses its turned area. In B2S Pro files a turning
+    ' (native rotation) snippet, such as a pivot pointer, also reaches past
+    ' its unturned box, so its turned area is added. Everything else, and
+    ' every legacy file, keeps the unturned box.
+    Private Function DynamicLightSnippetBounds(ByVal snippet As B2SPictureBox) As Rectangle
+        If snippet.PathAnimTransformed Then Return snippet.PathAnimPaintBounds()
+        Dim unturned As Rectangle = Rectangle.Round(snippet.RectangleF)
+        If Not B2SData.UnifiedLayerDeck OrElse Not snippet.NativeRotation Then Return unturned
+        Dim turned As Rectangle = PicturePaintBounds(snippet)
+        If turned.Width <= 0 OrElse turned.Height <= 0 Then Return unturned
+        Return Rectangle.Union(unturned, turned)
+    End Function
+
     ' Last lit picture of a still snippet under one dynamic light (B2S Pro).
     Private NotInheritable Class DynamicLitCache
         Public Key As String
@@ -1366,7 +1411,7 @@ Public Class formBackglass
                candidate.ZOrder >= light.ZOrder Then Continue For
             If B2SData.DualBackglass AndAlso candidate.DualMode <> B2SData.eDualMode.Both AndAlso
                candidate.DualMode <> B2SSettings.CurrentDualMode Then Continue For
-            Dim candidateBounds As Rectangle = If(candidate.PathAnimTransformed, candidate.PathAnimPaintBounds(), Rectangle.Round(candidate.RectangleF))
+            Dim candidateBounds As Rectangle = DynamicLightSnippetBounds(candidate)
             Dim area As Rectangle = Rectangle.Intersect(lightBounds, candidateBounds)
             If area.Width <= 0 OrElse area.Height <= 0 Then Continue For
             covers.Add(New DynamicLightCover() With {.Snippet = candidate, .SnippetBounds = candidateBounds, .Bounds = area})
@@ -1735,10 +1780,13 @@ Public Class formBackglass
             graphics.SmoothingMode = Drawing2D.SmoothingMode.HighSpeed
             graphics.InterpolationMode = Drawing2D.InterpolationMode.Bilinear
             graphics.PixelOffsetMode = Drawing2D.PixelOffsetMode.HighSpeed
-            Dim localBounds As New RectangleF(0, 0, snippetBounds.Width, snippetBounds.Height)
+            ' The turn is placed from the unturned box; snippetBounds can be the
+            ' larger turned area (DynamicLightSnippetBounds).
+            Dim unturned As Rectangle = Rectangle.Round(snippet.RectangleF)
+            Dim localBounds As New RectangleF(0, 0, unturned.Width, unturned.Height)
             Dim destination As PointF() = NativeRotationDestinationPoints(snippet, localBounds)
-            Dim cropX As Integer = overlap.X - snippetBounds.X
-            Dim cropY As Integer = overlap.Y - snippetBounds.Y
+            Dim cropX As Integer = overlap.X - unturned.X
+            Dim cropY As Integer = overlap.Y - unturned.Y
             For index As Integer = 0 To destination.Length - 1
                 destination(index).X -= cropX
                 destination(index).Y -= cropY
@@ -3977,6 +4025,10 @@ Public Class formBackglass
                         Dim pivotStrikeDirection As Integer = 1
                         Dim pivotTriggerType As Integer = 1
                         Dim pivotTriggerID As Integer = 0
+                        Dim pivotPositions As Integer = 0
+                        Dim pivotPositionStart As Integer = 1
+                        Dim pivotPositionDirection As Integer = 1
+                        Dim pivotPositionArc As Boolean = False
                         Dim physicsBall As Boolean = False
                         Dim physicsFlipperName As String = String.Empty
                         Dim physicsPivotTargetNames As New List(Of String)()
@@ -3991,6 +4043,7 @@ Public Class formBackglass
                         Dim physicsObstacleBounces As List(Of Single) = Nothing
                         Dim physicsSwitchZones As List(Of B2SData.PhysicsSwitchZone) = Nothing
                         Dim physicsLauncher As B2SData.PhysicsLauncher = Nothing
+                        Dim physicsLauncher2 As B2SData.PhysicsLauncher = Nothing
                         If innerNode.Attributes("ExternalGridName") IsNot Nothing Then
                             externalGridName = innerNode.Attributes("ExternalGridName").InnerText.Trim()
                         End If
@@ -4038,6 +4091,11 @@ Public Class formBackglass
                         If innerNode.Attributes("PivotStrikeDirection") IsNot Nothing AndAlso innerNode.Attributes("PivotStrikeDirection").InnerText.Trim() = "-1" Then pivotStrikeDirection = -1
                         If innerNode.Attributes("PivotTriggerType") IsNot Nothing Then Integer.TryParse(innerNode.Attributes("PivotTriggerType").InnerText, pivotTriggerType)
                         If innerNode.Attributes("PivotTriggerID") IsNot Nothing Then Integer.TryParse(innerNode.Attributes("PivotTriggerID").InnerText, pivotTriggerID)
+                        ' Positions (B2S Pro only; absent attribute = unchanged pivot).
+                        If innerNode.Attributes("PivotPositions") IsNot Nothing Then Integer.TryParse(innerNode.Attributes("PivotPositions").InnerText, pivotPositions)
+                        If innerNode.Attributes("PivotPositionStart") IsNot Nothing Then Integer.TryParse(innerNode.Attributes("PivotPositionStart").InnerText, pivotPositionStart)
+                        If innerNode.Attributes("PivotPositionDirection") IsNot Nothing AndAlso innerNode.Attributes("PivotPositionDirection").InnerText.Trim() = "-1" Then pivotPositionDirection = -1
+                        If innerNode.Attributes("PivotPositionArc") IsNot Nothing AndAlso innerNode.Attributes("PivotPositionArc").InnerText.Trim() = "1" Then pivotPositionArc = True
                         If innerNode.Attributes("PhysicsBall") IsNot Nothing Then physicsBall = (innerNode.Attributes("PhysicsBall").InnerText = "1")
                         If innerNode.Attributes("PhysicsFlipperName") IsNot Nothing Then physicsFlipperName = innerNode.Attributes("PhysicsFlipperName").InnerText.Trim()
                         If innerNode.Attributes("PhysicsPivotTargetNames") IsNot Nothing Then
@@ -4079,6 +4137,21 @@ Public Class formBackglass
                             If innerNode.Attributes("PhysicsLauncherRandomStrength") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PhysicsLauncherRandomStrength").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, physicsLauncher.RandomStrength)
                             physicsLauncher.CaptureRadius = 45.0F
                             If innerNode.Attributes("PhysicsLauncherCaptureRadius") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PhysicsLauncherCaptureRadius").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, physicsLauncher.CaptureRadius)
+                            ' Optional second launcher on the same ball (absent attribute = one launcher, unchanged).
+                            If innerNode.Attributes("PhysicsLauncher2Enabled") IsNot Nothing AndAlso innerNode.Attributes("PhysicsLauncher2Enabled").InnerText = "1" Then
+                                physicsLauncher2 = New B2SData.PhysicsLauncher With {.TriggerType = 1, .Angle = -90.0F, .Strength = 900.0F, .CaptureRadius = 45.0F}
+                                If innerNode.Attributes("PhysicsLauncher2TriggerType") IsNot Nothing Then Integer.TryParse(innerNode.Attributes("PhysicsLauncher2TriggerType").InnerText, physicsLauncher2.TriggerType)
+                                If innerNode.Attributes("PhysicsLauncher2TriggerID") IsNot Nothing Then Integer.TryParse(innerNode.Attributes("PhysicsLauncher2TriggerID").InnerText, physicsLauncher2.TriggerID)
+                                Dim launcher2X As Single = launcherX, launcher2Y As Single = launcherY
+                                If innerNode.Attributes("PhysicsLauncher2X") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PhysicsLauncher2X").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, launcher2X)
+                                If innerNode.Attributes("PhysicsLauncher2Y") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PhysicsLauncher2Y").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, launcher2Y)
+                                physicsLauncher2.Origin = New PointF(launcher2X, launcher2Y)
+                                If innerNode.Attributes("PhysicsLauncher2Angle") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PhysicsLauncher2Angle").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, physicsLauncher2.Angle)
+                                If innerNode.Attributes("PhysicsLauncher2Strength") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PhysicsLauncher2Strength").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, physicsLauncher2.Strength)
+                                If innerNode.Attributes("PhysicsLauncher2RandomAngle") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PhysicsLauncher2RandomAngle").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, physicsLauncher2.RandomAngle)
+                                If innerNode.Attributes("PhysicsLauncher2RandomStrength") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PhysicsLauncher2RandomStrength").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, physicsLauncher2.RandomStrength)
+                                If innerNode.Attributes("PhysicsLauncher2CaptureRadius") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PhysicsLauncher2CaptureRadius").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, physicsLauncher2.CaptureRadius)
+                            End If
                         End If
                         If (physicsBoundaryPaths Is Nothing OrElse physicsBoundaryPaths.Count = 0) AndAlso physicsFloorPoints IsNot Nothing AndAlso physicsFloorPoints.Count >= 2 Then
                             physicsBoundaryPaths = New List(Of List(Of PointF)) From {physicsFloorPoints}
@@ -4368,7 +4441,10 @@ Public Class formBackglass
                             ' transfers angular impulse. Legacy scripted pivots retain their existing
                             ' command/ROM registration path unchanged.
                             If Not picbox.PivotPhysicsEnabled Then
-                                If pivotTriggerType = 0 Then
+                                If pivotPositions >= 2 AndAlso (pivotTriggerType = 1 OrElse pivotTriggerType = 2 OrElse pivotTriggerType = 3 OrElse pivotTriggerType = 5) Then
+                                    B2SData.RegisterPivotPositions(picbox, pivotTriggerType, pivotTriggerID, pivotPositions, pivotPositionStart, pivotPositionDirection, externalPivotDuration,
+                                                                   pivotPositionArc, pivotDownAngle, pivotUpAngle)
+                                ElseIf pivotTriggerType = 0 Then
                                     B2SData.RegisterSingleImagePivot(picbox, "Pivot:" & name, pivotDownTrigger, pivotDownAngle, pivotUpTrigger, pivotUpAngle, externalPivotDuration)
                                 Else
                                     picbox.PivotTriggerReverse = pivotTriggerReverse AndAlso pivotTriggerType <> 4
@@ -4384,7 +4460,7 @@ Public Class formBackglass
                         If physicsBall AndAlso Not physicsBounds.IsEmpty Then
                             B2SData.RegisterPhysicsBall(picbox, physicsFlipperName, physicsBounds, physicsGravity,
                                                         physicsFlipperStrength, physicsBoundaryBounce, physicsBoundaryPaths, physicsObstacles, physicsSwitchZones, physicsLauncher,
-                                                        physicsBoundarySegmentBounces, physicsObstacleBounces, physicsPivotTargetNames)
+                                                        physicsBoundarySegmentBounces, physicsObstacleBounces, physicsPivotTargetNames, physicsLauncher2)
                         End If
                         If picbox.MotionPathPoints.Count >= 2 AndAlso motionPathSolenoidID > 0 Then
                             If Not B2SData.UsedMotionPathSolenoidIDs.ContainsKey(motionPathSolenoidID) Then
@@ -4476,6 +4552,10 @@ Public Class formBackglass
                         Dim reelDigitWidth As Integer = 0
                         If innerNode.Attributes("ReelDigitWidth") IsNot Nothing Then Integer.TryParse(innerNode.Attributes("ReelDigitWidth").InnerText, reelDigitWidth)
                         reelDigitWidth = Math.Max(0, reelDigitWidth)
+                        ' B2S Pro "Digits only" reel: see-through paper, no 3D look, the layers behind drawn in.
+                        Dim digitsOnly As Boolean = B2SData.UnifiedLayerDeck AndAlso innerNode.Attributes("ReelDigitsOnly") IsNot Nothing AndAlso innerNode.Attributes("ReelDigitsOnly").InnerText = "1"
+                        Dim digitsColor As Color = Color.Empty
+                        If digitsOnly AndAlso innerNode.Attributes("ReelDigitsColor") IsNot Nothing Then digitsColor = String2Color(innerNode.Attributes("ReelDigitsColor").InnerText)
                         Dim reellitcolor As Color = String2Color(innerNode.Attributes("ReelLitColor").InnerText)
                         Dim reeldarkcolor As Color = String2Color(innerNode.Attributes("ReelDarkColor").InnerText)
                         Dim d7glow As Single = CSng(innerNode.Attributes("Glow").InnerText) / 100
@@ -4809,7 +4889,12 @@ Public Class formBackglass
                                 reel.RomIDValue = romidvalue
                                 reel.KeepDigitAspect = keepDigitAspect
                                 reel.ReelDigitWidth = reelDigitWidth
-                                reel.Reel3DEnabled = reel3DEnabled
+                                reel.Reel3DEnabled = reel3DEnabled AndAlso Not digitsOnly
+                                reel.DigitsOnly = digitsOnly
+                                reel.DigitsColor = digitsColor
+                                If digitsOnly Then
+                                    reel.UnifiedLayerUnderlay = Sub(control As Control, args As PaintEventArgs) DrawUnifiedLayersBelowScore(control, DirectCast(control, B2SReelBox).UnifiedLayerZOrder, args)
+                                End If
                                 reel.Reel3DBrightness = reel3DBrightness
                                 reel.Reel3DTemperature = reel3DTemperature
                                 reel.Reel3DDepth = reel3DDepth

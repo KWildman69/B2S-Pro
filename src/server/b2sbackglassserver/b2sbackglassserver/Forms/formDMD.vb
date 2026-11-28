@@ -76,6 +76,27 @@ Public Class formDMD
         End Try
     End Sub
 
+    ' B2S Pro "Digits only" reel on the DMD: everything behind the score, painted
+    ' into its window before the see-through digit.
+    Friend Sub DrawUnifiedLayersBelowScore(ByVal scoreControl As Control, ByVal scoreZOrder As Integer, ByVal e As PaintEventArgs)
+        If Not B2SData.UnifiedLayerDeck OrElse scoreControl Is Nothing OrElse scoreControl.Parent IsNot Me Then Return
+        Dim canvasRank As Integer = Math.Max(0, B2SData.DMDCanvasLayerPosition)
+        Dim state As Drawing2D.GraphicsState = e.Graphics.Save()
+        Try
+            e.Graphics.CompositingMode = Drawing2D.CompositingMode.SourceOver
+            e.Graphics.ResetTransform()
+            e.Graphics.TranslateTransform(-scoreControl.Left, -scoreControl.Top)
+            e.Graphics.SetClip(scoreControl.Bounds, Drawing2D.CombineMode.Replace)
+            DrawRankedDMDItems(e.Graphics, Integer.MinValue, Math.Min(canvasRank, scoreZOrder - 1))
+            If scoreZOrder > canvasRank AndAlso Me.BackgroundImage IsNot Nothing Then
+                e.Graphics.DrawImage(Me.BackgroundImage, Me.ClientRectangle)
+            End If
+            If scoreZOrder - 1 > canvasRank Then DrawRankedDMDItems(e.Graphics, canvasRank, scoreZOrder - 1)
+        Finally
+            e.Graphics.Restore(state)
+        End Try
+    End Sub
+
     ' Draws the visible DMD items whose rank is greater than lowerExclusive and
     ' at most upperInclusive, back to front.
     Private Sub DrawRankedDMDItems(ByVal graphics As Graphics, ByVal lowerExclusive As Integer, ByVal upperInclusive As Integer)

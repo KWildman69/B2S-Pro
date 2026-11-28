@@ -2,6 +2,31 @@
 
 All notable B2S Pro changes are documented here. Release packages and checksums are published with each corresponding GitHub release.
 
+## Server 3.0.16 (Designer 2.3.0 unchanged) — 2026-11-28
+
+**Feature Update — Turning Discs, Two Launchers, and Digits-Only Reels in the Server**
+
+### Important
+
+- Update the Server; the Designer stays at 2.3.0.
+- The Server now runs turning discs and pointers, a second launcher on one physics ball, and digits-only reels.
+- These settings are made in the next B2S Pro Designer update.
+
+### Server
+
+- Pivot Animation positions: a pivot turns to numbered positions, one trigger ID per position (ROM solenoid, ROM lamp, B2S ID or switch), either all the way around or stepping between two end angles without wrapping.
+- Second launcher on a physics ball: the ball is shot back and forth between two launchers, each firing on its own trigger while it holds the ball.
+- Digits only reels: a score shows only its numbers over the artwork, with the white of the digit pictures see-through and an optional number colour; the artwork behind the score is drawn inside its window.
+- Dynamic lights light the whole shape of a turned pivot, not only its unturned box.
+
+### Compatibility
+
+- Legacy .directb2s backglasses run unchanged.
+- Existing B2S Pro files run as before, except that dynamic lights now cover a turned pivot fully. The new settings only exist in files made with the next Designer update.
+- The Designer 2.3.0 packages and setup are unchanged.
+- ScreenRes files, Server registration, table settings, projects and backglasses are preserved.
+- The B2S Pro VPX plugin is released separately.
+
 ## Designer 2.3.0 / Server 3.0.15 — 2026-11-25
 
 **Feature Update — Path Animation, Pop-Up Targets, Reel Glass on Every Reel Style**

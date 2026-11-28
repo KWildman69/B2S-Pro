@@ -8,6 +8,12 @@ Public Class B2SReelBox
 
     Public Property UnifiedLayerZOrder As Integer = 0
     Public Property UnifiedLayerOverlay As Action(Of Control, PaintEventArgs) = Nothing
+    ' B2S Pro "Digits only" reel (ReelDigitsOnly): the layers behind this digit are
+    ' painted first and the reel picture's white paper is see-through.
+    Public Property UnifiedLayerUnderlay As Action(Of Control, PaintEventArgs) = Nothing
+    Public DigitsOnly As Boolean = False
+    ' Digits only number colour (ReelDigitsColor); Color.Empty = the pictures' own ink.
+    Public DigitsColor As Color = Color.Empty
 
     Public KeepDigitAspect As Boolean = False
     Public ReelDigitWidth As Integer = 0
@@ -66,6 +72,8 @@ Public Class B2SReelBox
     End Sub
 
     Protected Overrides Sub OnPaint(ByVal e As System.Windows.Forms.PaintEventArgs)
+
+        If UnifiedLayerUnderlay IsNot Nothing Then UnifiedLayerUnderlay.Invoke(Me, e)
 
         If scoreSlice IsNot Nothing Then
             Dim quad As PointF() = scoreSlice.Scaled(ClientSize)
@@ -148,6 +156,7 @@ Public Class B2SReelBox
     End Function
 
     Private Sub DrawReelImage(ByVal graphics As Graphics, ByVal reelImage As Image, ByVal cacheName As String)
+        If DigitsOnly Then reelImage = ReelImageSizing.SeeThroughDigitCached(reelImage, DigitsColor)
         ' The Realistic style sizes the number itself, from the original artwork.
         realisticSource = If(Reel3DEnabled AndAlso (Reel3DStyle = ReelRealistic.StyleRealistic OrElse IsBehindGlass), reelImage, Nothing)
         If KeepDigitAspect Then

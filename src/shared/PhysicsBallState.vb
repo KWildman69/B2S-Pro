@@ -413,6 +413,11 @@ Public Partial Class B2SData
         Private ReadOnly switchZones As New Generic.List(Of PhysicsSwitchZone)()
         Private ReadOnly switchZoneInside As New Generic.List(Of Boolean)()
         Private ReadOnly launcher As PhysicsLauncher
+        ' Optional second launcher on the same ball (Nothing unless the file has
+        ' one). The ball is held by one launcher at a time; heldBySecond says which.
+        ' With no second launcher every launcher path below is unchanged.
+        Private ReadOnly secondLauncher As PhysicsLauncher
+        Private heldBySecond As Boolean
         Private Shared ReadOnly launcherRandom As New Random()
         Private Shared boundaryScatterRandom As New Random()
         Private Shared ReadOnly flipperStrengthRandom As New Random()
@@ -441,7 +446,8 @@ Public Partial Class B2SData
                         ByVal returnLauncher As PhysicsLauncher,
                         ByVal returnBoundarySegmentBounces As Generic.List(Of Generic.List(Of Single)),
                         Optional ByVal returnObstacleBounces As Generic.List(Of Single) = Nothing,
-                        Optional ByVal returnImpactPivotNames As Generic.IEnumerable(Of String) = Nothing)
+                        Optional ByVal returnImpactPivotNames As Generic.IEnumerable(Of String) = Nothing,
+                        Optional ByVal returnSecondLauncher As PhysicsLauncher = Nothing)
             ball = pictureBox
             flipperName = pivotName
             If returnImpactPivotNames IsNot Nothing Then
@@ -510,20 +516,34 @@ Public Partial Class B2SData
                     .RandomAngle = returnLauncher.RandomAngle, .RandomStrength = returnLauncher.RandomStrength,
                     .CaptureRadius = Math.Max(5.0F, returnLauncher.CaptureRadius), .FollowPivot = returnLauncher.FollowPivot}
                 launcherHolding = True
+                ' A second launcher only exists alongside the first. It has a
+                ' fixed spot: "attach to pivot" stays on the first launcher.
+                If returnSecondLauncher IsNot Nothing Then
+                    secondLauncher = New PhysicsLauncher With {.TriggerType = returnSecondLauncher.TriggerType, .TriggerID = returnSecondLauncher.TriggerID,
+                        .Origin = returnSecondLauncher.Origin, .Angle = returnSecondLauncher.Angle, .Strength = returnSecondLauncher.Strength,
+                        .RandomAngle = returnSecondLauncher.RandomAngle, .RandomStrength = returnSecondLauncher.RandomStrength,
+                        .CaptureRadius = Math.Max(5.0F, returnSecondLauncher.CaptureRadius), .FollowPivot = False}
+                End If
             End If
             AddHandler timer.Tick, AddressOf Tick
         End Sub
 
-        Public Sub Launch()
+        ' triggerType/triggerID name the trigger that fired (0 = any, used by the
+        ' preview's Fire Ball). With two launchers only the one holding the ball
+        ' fires, and only on its own trigger.
+        Public Sub Launch(Optional ByVal triggerType As Integer = 0, Optional ByVal triggerID As Integer = 0)
             If launcher Is Nothing OrElse Not launcherArmed Then Return
+            Dim held As PhysicsLauncher = HoldingLauncher()
+            If secondLauncher IsNot Nothing AndAlso triggerID > 0 AndAlso
+               (RouteType(held.TriggerType) <> RouteType(triggerType) OrElse held.TriggerID <> triggerID) Then Return
             Dim scaleX As Single = If(authoredBallWidth <= 0.0F, 1.0F, ball.RectangleF.Width / authoredBallWidth)
             Dim scaleY As Single = If(authoredBallHeight <= 0.0F, 1.0F, ball.RectangleF.Height / authoredBallHeight)
-            Dim randomAngleOffset As Single = CSng((launcherRandom.NextDouble() * 2.0R - 1.0R) * launcher.RandomAngle)
-            Dim randomStrengthFactor As Single = 1.0F + CSng((launcherRandom.NextDouble() * 2.0R - 1.0R) * launcher.RandomStrength / 100.0R)
+            Dim randomAngleOffset As Single = CSng((launcherRandom.NextDouble() * 2.0R - 1.0R) * held.RandomAngle)
+            Dim randomStrengthFactor As Single = 1.0F + CSng((launcherRandom.NextDouble() * 2.0R - 1.0R) * held.RandomStrength / 100.0R)
             Dim origin As PointF = PointF.Empty, angle As Single = 0.0F
-            GetLauncherPose(origin, angle)
+            GetLauncherPose(held, origin, angle)
             Dim radians As Double = (angle + randomAngleOffset) * Math.PI / 180.0R
-            Dim launchStrength As Single = Math.Max(0.0F, launcher.Strength * randomStrengthFactor)
+            Dim launchStrength As Single = Math.Max(0.0F, held.Strength * randomStrengthFactor)
             physicsCenter = origin
             ball.SetMotionPathPosition(New PointF(origin.X * scaleX, origin.Y * scaleY))
             velocity = New PointF(CSng(Math.Cos(radians)) * launchStrength, CSng(Math.Sin(radians)) * launchStrength)
@@ -662,6 +682,7 @@ Public Partial Class B2SData
                 launcherArmed = previous.launcherArmed
                 launcherHolding = previous.launcherHolding
                 launcherExitedCapture = previous.launcherExitedCapture
+                If secondLauncher IsNot Nothing AndAlso previous.secondLauncher IsNot Nothing Then heldBySecond = previous.heldBySecond
             End If
             lastFlipperAngle = previous.lastFlipperAngle
             hasLastFlipperAngle = previous.hasLastFlipperAngle
@@ -684,7 +705,7 @@ Public Partial Class B2SData
             Dim scaleY As Single = If(authoredBallHeight <= 0.0F, 1.0F, ball.RectangleF.Height / authoredBallHeight)
             If launcherHolding AndAlso launcher IsNot Nothing Then
                 Dim holdCenter As PointF = PointF.Empty, angle As Single = 0.0F
-                GetLauncherPose(holdCenter, angle)
+                GetLauncherPose(HoldingLauncher(), holdCenter, angle)
                 physicsCenter = holdCenter
 #If PHYSICS_PREVIEW Then
                 ball.SetMotionPathPosition(New PointF(holdCenter.X * scaleX, holdCenter.Y * scaleY))
@@ -778,22 +799,52 @@ Public Partial Class B2SData
 
         Private Sub CheckLauncherCapture(ByRef center As PointF, ByVal scaleX As Single, ByVal scaleY As Single)
             If launcher Is Nothing OrElse launcherArmed Then Return
+            ' The launcher that last held the ball must be left before it can
+            ' catch the ball again (unchanged single-launcher rule).
             Dim origin As PointF = PointF.Empty, angle As Single = 0.0F
-            GetLauncherPose(origin, angle)
-            Dim radius As Single = launcher.CaptureRadius * (scaleX + scaleY) / 2.0F
-            Dim dx As Single = center.X - origin.X
-            Dim dy As Single = center.Y - origin.Y
-            Dim inside As Boolean = dx * dx + dy * dy <= radius * radius
+            GetLauncherPose(HoldingLauncher(), origin, angle)
+            Dim inside As Boolean = InsideCapture(HoldingLauncher(), origin, center, scaleX, scaleY)
             If Not launcherExitedCapture Then
                 launcherExitedCapture = Not inside
             ElseIf inside Then
-                center = origin
-                velocity = PointF.Empty
-                launcherArmed = True
-                launcherHolding = True
-                RaiseEvent LauncherCaptured(Me, EventArgs.Empty)
+                CaptureAt(origin, center)
+                Return
+            End If
+            ' The other launcher catches the ball as soon as it enters its circle.
+            If secondLauncher Is Nothing Then Return
+            Dim other As PhysicsLauncher = If(heldBySecond, launcher, secondLauncher)
+            GetLauncherPose(other, origin, angle)
+            If InsideCapture(other, origin, center, scaleX, scaleY) Then
+                heldBySecond = Not heldBySecond
+                launcherExitedCapture = False
+                CaptureAt(origin, center)
             End If
         End Sub
+
+        Private Sub CaptureAt(ByVal origin As PointF, ByRef center As PointF)
+            center = origin
+            velocity = PointF.Empty
+            launcherArmed = True
+            launcherHolding = True
+            RaiseEvent LauncherCaptured(Me, EventArgs.Empty)
+        End Sub
+
+        Private Shared Function InsideCapture(ByVal which As PhysicsLauncher, ByVal origin As PointF, ByVal center As PointF,
+                                              ByVal scaleX As Single, ByVal scaleY As Single) As Boolean
+            Dim radius As Single = which.CaptureRadius * (scaleX + scaleY) / 2.0F
+            Dim dx As Single = center.X - origin.X
+            Dim dy As Single = center.Y - origin.Y
+            Return dx * dx + dy * dy <= radius * radius
+        End Function
+
+        Private Function HoldingLauncher() As PhysicsLauncher
+            Return If(heldBySecond AndAlso secondLauncher IsNot Nothing, secondLauncher, launcher)
+        End Function
+
+        ' Same type grouping the Server and plugin use for launcher routes.
+        Private Shared Function RouteType(ByVal triggerType As Integer) As Integer
+            Return If(triggerType = 2, 2, If(triggerType = 5, 5, If(triggerType = 3, 3, 1)))
+        End Function
 
         Private Function AuthoredPivotBounds(ByVal pivot As B2SPictureBox) As RectangleF
             Dim scaleX As Single = If(authoredBallWidth > 0.0F AndAlso ball.RectangleF.Width > 0.0F, ball.RectangleF.Width / authoredBallWidth, 1.0F)
@@ -802,10 +853,10 @@ Public Partial Class B2SData
                                   pivot.RectangleF.Width / scaleX, pivot.RectangleF.Height / scaleY)
         End Function
 
-        Private Sub GetLauncherPose(ByRef origin As PointF, ByRef angle As Single)
-            origin = launcher.Origin
-            angle = launcher.Angle
-            If Not launcher.FollowPivot Then Return
+        Private Sub GetLauncherPose(ByVal which As PhysicsLauncher, ByRef origin As PointF, ByRef angle As Single)
+            origin = which.Origin
+            angle = which.Angle
+            If Not which.FollowPivot Then Return
             Dim pivot As B2SPictureBox = FindPivotPicture(flipperName)
             If pivot Is Nothing Then Return
             If pivot.PivotAutomaticOscillation Then origin = authoredBallCenter

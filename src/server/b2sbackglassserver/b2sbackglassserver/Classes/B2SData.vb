@@ -583,6 +583,34 @@ Public Partial Class B2SData
         targets(triggerID).Add(pictureBox)
     End Sub
 
+    ' Positions: IDs firstID .. firstID + count - 1 each turn the disc forward to
+    ' their own position. Uses the same trigger lists (and therefore the same
+    ' lamp/solenoid/B2S ID/switch delivery) as RegisterPivotTrigger.
+    Public Shared Sub RegisterPivotPositions(ByVal pictureBox As B2SPictureBox, ByVal triggerType As Integer, ByVal firstID As Integer,
+                                             ByVal count As Integer, ByVal drawnPosition As Integer, ByVal direction As Integer,
+                                             ByVal duration As Integer, Optional ByVal arc As Boolean = False,
+                                             Optional ByVal arcStart As Single = 0.0F, Optional ByVal arcEnd As Single = 0.0F)
+        If pictureBox Is Nothing OrElse firstID <= 0 OrElse count < 2 Then Return
+        pictureBox.PivotPositionArc = arc
+        pictureBox.PivotPositionArcStart = arcStart
+        pictureBox.PivotPositionArcEnd = arcEnd
+        If triggerType <> 1 AndAlso triggerType <> 2 AndAlso triggerType <> 3 AndAlso triggerType <> 5 Then Return
+        pictureBox.PivotRotation = True : pictureBox.NativeRotation = True
+        pictureBox.PivotMoveDuration = Math.Max(10, Math.Min(5000, duration))
+        pictureBox.PivotAutomaticOscillation = False
+        pictureBox.PivotTriggerReverse = False
+        pictureBox.PivotPositionCount = Math.Min(360, count)
+        pictureBox.PivotPositionFirstID = firstID
+        pictureBox.PivotPositionDirection = If(direction < 0, -1, 1)
+        pictureBox.InitializePivotPositions(drawnPosition)
+        RegisterPivotPicture(pictureBox)
+        Dim targets As Generic.SortedList(Of Integer, Generic.List(Of B2SPictureBox)) = If(triggerType = 5, PivotSwitchIDs, If(triggerType = 1, PivotSolenoidIDs, If(triggerType = 2, PivotLampIDs, PivotB2SIDs)))
+        For id As Integer = firstID To firstID + pictureBox.PivotPositionCount - 1
+            If Not targets.ContainsKey(id) Then targets.Add(id, New Generic.List(Of B2SPictureBox)())
+            targets(id).Add(pictureBox)
+        Next
+    End Sub
+
     ' Compatibility overload preserves the original physics prototype API and
     ' its exact restitution/strength defaults.
     Public Shared Sub RegisterPhysicsBall(ByVal pictureBox As B2SPictureBox, ByVal flipperName As String,
@@ -633,25 +661,28 @@ Public Partial Class B2SData
                                           ByVal launcher As PhysicsLauncher,
                                           Optional ByVal boundarySegmentBounces As Generic.List(Of Generic.List(Of Single)) = Nothing,
                                           Optional ByVal obstacleBounces As Generic.List(Of Single) = Nothing,
-                                          Optional ByVal pivotTargetNames As Generic.List(Of String) = Nothing)
+                                          Optional ByVal pivotTargetNames As Generic.List(Of String) = Nothing,
+                                          Optional ByVal secondLauncher As PhysicsLauncher = Nothing)
         If pictureBox Is Nothing OrElse bounds.IsEmpty Then Return
         Dim normalizedFlipperName As String = If(pictureBox.MotionPathGravityDrop, String.Empty, If(flipperName, String.Empty).Trim())
         ' Gravity-trough balls remain live physics objects wherever they settle.
         ' They are returned through the entry path directly from that position;
         ' no capture or hidden parking launcher participates in this mode.
         Dim runtimeLauncher As PhysicsLauncher = If(pictureBox.MotionPathGravityDrop, Nothing, launcher)
+        Dim runtimeSecondLauncher As PhysicsLauncher = If(runtimeLauncher Is Nothing, Nothing, secondLauncher)
         Dim state As New PhysicsBallState(pictureBox, normalizedFlipperName, bounds,
                                           Math.Max(0.0F, Math.Min(10000.0F, gravity)),
                                           Math.Max(0.0F, Math.Min(5.0F, flipperStrength)),
                                           Math.Max(0.0F, Math.Min(1.0F, boundaryBounce)), boundaryPaths, obstacles, switchZones, runtimeLauncher,
-                                          boundarySegmentBounces, obstacleBounces, pivotTargetNames)
+                                          boundarySegmentBounces, obstacleBounces, pivotTargetNames, runtimeSecondLauncher)
         PhysicsBalls.Add(state)
         PhysicsBallStatesByPicture(pictureBox) = state
-        If runtimeLauncher IsNot Nothing AndAlso runtimeLauncher.TriggerID > 0 Then
-            Dim routes = If(runtimeLauncher.TriggerType = 2, PhysicsLauncherLampIDs, If(runtimeLauncher.TriggerType = 5, PhysicsLauncherSwitchIDs, If(runtimeLauncher.TriggerType = 3, PhysicsLauncherB2SIDs, PhysicsLauncherSolenoidIDs)))
-            If Not routes.ContainsKey(runtimeLauncher.TriggerID) Then routes.Add(runtimeLauncher.TriggerID, New Generic.List(Of PhysicsBallState)())
-            routes(runtimeLauncher.TriggerID).Add(state)
-        End If
+        For Each routed As PhysicsLauncher In {runtimeLauncher, runtimeSecondLauncher}
+            If routed Is Nothing OrElse routed.TriggerID <= 0 Then Continue For
+            Dim routes = If(routed.TriggerType = 2, PhysicsLauncherLampIDs, If(routed.TriggerType = 5, PhysicsLauncherSwitchIDs, If(routed.TriggerType = 3, PhysicsLauncherB2SIDs, PhysicsLauncherSolenoidIDs)))
+            If Not routes.ContainsKey(routed.TriggerID) Then routes.Add(routed.TriggerID, New Generic.List(Of PhysicsBallState)())
+            If Not routes(routed.TriggerID).Contains(state) Then routes(routed.TriggerID).Add(state)
+        Next
         If pictureBox.MotionPathGravityDrop Then
             state.DeactivateForMotionPath()
         Else
@@ -698,7 +729,7 @@ Public Partial Class B2SData
         End If
         For Each state As PhysicsBallState In routes(triggerID)
             SynchronizePhysics()
-            state.Launch()
+            state.Launch(triggerType, triggerID)
         Next
         Return True
     End Function
@@ -717,7 +748,11 @@ Public Partial Class B2SData
     Public Shared Function SetPivotTriggerState(ByVal targets As Generic.SortedList(Of Integer, Generic.List(Of B2SPictureBox)), ByVal id As Integer, ByVal value As Integer) As Boolean
         If Not targets.ContainsKey(id) Then Return False
         For Each pictureBox As B2SPictureBox In targets(id)
-            pictureBox.SetPivotTriggerState(value <> 0)
+            If pictureBox.PivotPositionCount >= 2 Then
+                pictureBox.SetPivotPositionTrigger(id, value <> 0)
+            Else
+                pictureBox.SetPivotTriggerState(value <> 0)
+            End If
         Next
         Return True
     End Function
