@@ -34,5 +34,5 @@ Imports System.Runtime.InteropServices
 ' <Assembly: AssemblyVersion("1.0.*")> 
 
 <Assembly: AssemblyVersion("3.0.0.0")>
-<Assembly: AssemblyFileVersion("3.0.16.0")>
-<Assembly: AssemblyInformationalVersion("3.0.16")>
+<Assembly: AssemblyFileVersion("3.0.17.0")>
+<Assembly: AssemblyInformationalVersion("3.0.17")>

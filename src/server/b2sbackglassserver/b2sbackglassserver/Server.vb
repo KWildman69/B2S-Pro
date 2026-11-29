@@ -3141,6 +3141,11 @@ Public Class Server
             If B2SData.IsBackglassStartedAsEXE Then
                 B2SData.StopSwitchPulseBridge()
 
+                ' Forget this table's name, as the in-process backglass already does
+                ' through B2SData.ClearAll, so the next table started in the same VPX
+                ' session reads its own name instead of reusing this one.
+                B2SData.TableFileName = String.Empty
+
                 If process IsNot Nothing Then
                     Try
                         process.Kill()

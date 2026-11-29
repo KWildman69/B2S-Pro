@@ -2,6 +2,33 @@
 
 All notable B2S Pro changes are documented here. Release packages and checksums are published with each corresponding GitHub release.
 
+## Server 3.0.17 (Designer 2.4.0 unchanged) — 2026-11-29
+
+**Critical Fix — The Next Table No Longer Opens the Previous Table's Backglass**
+
+### Important
+
+- Update the Server; the Designer stays at 2.4.0.
+- Fixed: after leaving a table and starting another one in the same VPX window, the old table's backglass came up again until VPX was closed.
+- This happened with B2S Pro and legacy .directb2s backglasses alike.
+
+### What was wrong
+
+- The part of the Server that runs inside VPX remembers the name of the table it is showing. When a table closed, that name was kept.
+- When the next table started, the Server only looked up the new name if nothing was remembered. So it opened the backglass program with the previous table's name, and the previous backglass loaded.
+- The newer VPX `controller.vbs` hides the problem because it hands the Server each table's name. Setups with an older `controller.vbs` (from 2025 or before, without the `Controller.TableName` line) always showed it, and an installer that puts an older `controller.vbs` back brings it back.
+
+### How it was fixed
+
+- When a table closes and its backglass program is shut down, the Server now forgets that table's name, as it already did when the backglass runs inside VPX. The next table reads its own name from the VPX window.
+- Tested on a cabinet that showed the problem, with both the old and the new `controller.vbs`: every table switch in one VPX session opened the right backglass.
+
+### Compatibility
+
+- Nothing else changes: backglass files, settings, ScreenRes files, Server registration and table scripts are untouched. Updating `controller.vbs` is not required.
+- The Designer 2.4.0 packages and setup are unchanged.
+- The B2S Pro VPX plugin is released separately.
+
 ## Designer 2.4.0 (Server 3.0.16 unchanged) — 2026-11-28
 
 **Feature Update — Turning Discs, Two Launchers, Digits-Only Reels, and a Smaller Illustrated Guide**
