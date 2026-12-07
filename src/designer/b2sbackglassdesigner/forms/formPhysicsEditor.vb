@@ -28,6 +28,11 @@ Public Partial Class formPhysicsEditor
     Private ReadOnly sensorSoundVolumeBar As New TrackBar()
     Private updatingSensorSoundVolume As Boolean
     Private ReadOnly switchIDBox As New NumericUpDown()
+    ' Lights/snippets the selected sensor zone turns on, and for how long.
+    Private ReadOnly switchLightBox As New CheckedListBox()
+    Private ReadOnly switchLightTimeBox As New NumericUpDown()
+    Private ReadOnly switchLightChoices As New List(Of Integer)()
+    Private updatingSwitchLights As Boolean
     Private ReadOnly launcherEnabledCheck As New CheckBox()
     Private ReadOnly launcherFollowPivotCheck As New CheckBox()
     Private ReadOnly launcherTypeBox As New ComboBox()
@@ -145,6 +150,27 @@ Public Partial Class formPhysicsEditor
         sensorSoundVolumeBar.Height = 34
         sensorSoundVolumeBar.Enabled = False
         AddHandler sensorSoundVolumeBar.ValueChanged, AddressOf SensorSoundVolumeChanged
+        switchLightBox.CheckOnClick = True
+        switchLightBox.Height = 110
+        switchLightBox.IntegralHeight = False
+        switchLightBox.BackColor = Color.FromArgb(9, 12, 20)
+        switchLightBox.ForeColor = Color.White
+        switchLightBox.Enabled = False
+        If Backglass.currentBulbs IsNot Nothing Then
+            For Each item As Illumination.BulbInfo In Backglass.currentBulbs
+                ' Self-turning snippets are drawn by their own rotation, so a
+                ' zone cannot light them; they are left out of the list.
+                If item Is ball OrElse item.ID <= 0 OrElse switchLightChoices.Contains(item.ID) OrElse
+                   (item.SnippitInfo IsNot Nothing AndAlso item.SnippitInfo.AutomaticRotationEnabled) Then Continue For
+                switchLightChoices.Add(item.ID)
+                switchLightBox.Items.Add(String.Format(CultureInfo.InvariantCulture, "{0}  (ID {1})",
+                                                       If(String.IsNullOrWhiteSpace(item.Name), If(item.IsImageSnippit, "Snippet", "Light"), item.Name), item.ID))
+            Next
+        End If
+        AddHandler switchLightBox.ItemCheck, AddressOf SwitchLightChecked
+        ConfigurePivotPhysicsBox(switchLightTimeBox, 0.05D, 600D, 1D, 2, 0.1D)
+        switchLightTimeBox.Enabled = False
+        AddHandler switchLightTimeBox.ValueChanged, AddressOf SwitchLightTimeChanged
 
         launcherEnabledCheck.Text = "Enable launcher"
         launcherEnabledCheck.Checked = ball.SnippitInfo.PhysicsLauncherEnabled
@@ -348,7 +374,9 @@ Public Partial Class formPhysicsEditor
                                                     SidebarHeader("TRIGGER SENSORS"), addSwitchButton, addSoundSensorButton,
                                                     deleteSwitchButton, switchIDLabel, switchIDBox,
                                                     sensorSoundLabel, chooseSensorSoundButton, clearSensorSoundButton,
-                                                    sensorSoundVolumeLabel, sensorSoundVolumeBar})
+                                                    sensorSoundVolumeLabel, sensorSoundVolumeBar,
+                                                    ToolbarLabel("Turns on when the ball enters:"), switchLightBox,
+                                                    ToolbarLabel("On for (seconds):"), switchLightTimeBox})
         AddPageControls(launcherPage, New Control() {launcherEnabledCheck, launcherFollowPivotCheck, ToolbarLabel("Trigger type:"), launcherTypeBox,
                                                      ToolbarLabel("Trigger ID:"), launcherIDBox,
                                                      ToolbarLabel("Launch angle:"), launcherAngleBox, ToolbarLabel("Strength:"), launcherStrengthBox,
@@ -445,6 +473,12 @@ Public Partial Class formPhysicsEditor
         While canvas.SwitchSoundNames.Count > canvas.SwitchZones.Count : canvas.SwitchSoundNames.RemoveAt(canvas.SwitchSoundNames.Count - 1) : End While
         While canvas.SwitchSoundData.Count > canvas.SwitchZones.Count : canvas.SwitchSoundData.RemoveAt(canvas.SwitchSoundData.Count - 1) : End While
         While canvas.SwitchSoundVolumes.Count > canvas.SwitchZones.Count : canvas.SwitchSoundVolumes.RemoveAt(canvas.SwitchSoundVolumes.Count - 1) : End While
+        canvas.SwitchLightIDs.AddRange(ball.SnippitInfo.PhysicsSwitchLightIDs)
+        canvas.SwitchLightTimes.AddRange(ball.SnippitInfo.PhysicsSwitchLightTimes)
+        While canvas.SwitchLightIDs.Count < canvas.SwitchZones.Count : canvas.SwitchLightIDs.Add(String.Empty) : End While
+        While canvas.SwitchLightTimes.Count < canvas.SwitchZones.Count : canvas.SwitchLightTimes.Add(1000) : End While
+        While canvas.SwitchLightIDs.Count > canvas.SwitchZones.Count : canvas.SwitchLightIDs.RemoveAt(canvas.SwitchLightIDs.Count - 1) : End While
+        While canvas.SwitchLightTimes.Count > canvas.SwitchZones.Count : canvas.SwitchLightTimes.RemoveAt(canvas.SwitchLightTimes.Count - 1) : End While
         RefreshBoundaryList(0)
         AddHandler canvas.SelectionChanged, AddressOf CanvasSelectionChanged
         AddHandler canvas.BoundaryStructureChanged, AddressOf CanvasBoundaryStructureChanged
@@ -736,6 +770,18 @@ Public Partial Class formPhysicsEditor
     Public ReadOnly Property ResultSwitchSoundVolumes As List(Of Integer)
         Get
             Return New List(Of Integer)(canvas.SwitchSoundVolumes)
+        End Get
+    End Property
+
+    Public ReadOnly Property ResultSwitchLightIDs As List(Of String)
+        Get
+            Return New List(Of String)(canvas.SwitchLightIDs)
+        End Get
+    End Property
+
+    Public ReadOnly Property ResultSwitchLightTimes As List(Of Integer)
+        Get
+            Return New List(Of Integer)(canvas.SwitchLightTimes)
         End Get
     End Property
 
@@ -1037,6 +1083,19 @@ Public Partial Class formPhysicsEditor
         sensorSoundVolumeBar.Value = Math.Max(sensorSoundVolumeBar.Minimum, Math.Min(sensorSoundVolumeBar.Maximum, canvas.SelectedSwitchSoundVolume))
         sensorSoundVolumeLabel.Text = "WAV volume: " & sensorSoundVolumeBar.Value.ToString() & "%"
         updatingSensorSoundVolume = False
+        updatingSwitchLights = True
+        switchLightBox.Enabled = switchID.HasValue
+        switchLightTimeBox.Enabled = switchID.HasValue
+        Dim pickedLights As New HashSet(Of Integer)()
+        For Each part As String In canvas.SelectedSwitchLightIDs.Split(","c)
+            Dim lightID As Integer
+            If Integer.TryParse(part.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, lightID) Then pickedLights.Add(lightID)
+        Next
+        For index As Integer = 0 To switchLightBox.Items.Count - 1
+            switchLightBox.SetItemChecked(index, switchID.HasValue AndAlso pickedLights.Contains(switchLightChoices(index)))
+        Next
+        switchLightTimeBox.Value = Math.Max(switchLightTimeBox.Minimum, Math.Min(switchLightTimeBox.Maximum, CDec(canvas.SelectedSwitchLightTime / 1000.0R)))
+        updatingSwitchLights = False
 
         updatingSegmentBounce = True
         Dim hasSegment As Boolean = canvas.SelectedSegmentIndex >= 0
@@ -1168,6 +1227,21 @@ Public Partial Class formPhysicsEditor
 
     Private Sub SwitchIDChanged(ByVal sender As Object, ByVal e As EventArgs)
         If switchIDBox.Enabled Then canvas.SetSelectedSwitchID(CInt(switchIDBox.Value))
+    End Sub
+
+    Private Sub SwitchLightChecked(ByVal sender As Object, ByVal e As ItemCheckEventArgs)
+        If updatingSwitchLights OrElse Not canvas.SelectedSwitchID.HasValue Then Return
+        Dim ids As New List(Of String)()
+        For index As Integer = 0 To switchLightBox.Items.Count - 1
+            Dim isChecked As Boolean = If(index = e.Index, e.NewValue = CheckState.Checked, switchLightBox.GetItemChecked(index))
+            If isChecked Then ids.Add(switchLightChoices(index).ToString(CultureInfo.InvariantCulture))
+        Next
+        canvas.SetSelectedSwitchLights(String.Join(",", ids.ToArray()))
+    End Sub
+
+    Private Sub SwitchLightTimeChanged(ByVal sender As Object, ByVal e As EventArgs)
+        If updatingSwitchLights OrElse Not canvas.SelectedSwitchID.HasValue Then Return
+        canvas.SetSelectedSwitchLightTime(CInt(Math.Round(switchLightTimeBox.Value * 1000D)))
     End Sub
 
     Private Sub SensorSoundVolumeChanged(ByVal sender As Object, ByVal e As EventArgs)
@@ -1340,6 +1414,8 @@ Public Partial Class formPhysicsEditor
         Public ReadOnly SwitchSoundNames As New List(Of String)()
         Public ReadOnly SwitchSoundData As New List(Of String)()
         Public ReadOnly SwitchSoundVolumes As New List(Of Integer)()
+        Public ReadOnly SwitchLightIDs As New List(Of String)()
+        Public ReadOnly SwitchLightTimes As New List(Of Integer)()
         Public LauncherEnabled As Boolean
         Public LauncherOrigin As PointF
         Public LauncherAngle As Single
@@ -1586,6 +1662,20 @@ Public Partial Class formPhysicsEditor
             End Get
         End Property
 
+        Public ReadOnly Property SelectedSwitchLightIDs As String
+            Get
+                If selectedSwitch < 0 OrElse selectedSwitch >= SwitchLightIDs.Count Then Return String.Empty
+                Return If(SwitchLightIDs(selectedSwitch), String.Empty)
+            End Get
+        End Property
+
+        Public ReadOnly Property SelectedSwitchLightTime As Integer
+            Get
+                If selectedSwitch < 0 OrElse selectedSwitch >= SwitchLightTimes.Count Then Return 1000
+                Return Math.Max(50, Math.Min(600000, SwitchLightTimes(selectedSwitch)))
+            End Get
+        End Property
+
         Public Sub SetActivePath(ByVal index As Integer)
             EnsureBoundaryMetadata()
             If Paths.Count = 0 Then ActivePathIndex = -1 Else ActivePathIndex = Math.Max(0, Math.Min(index, Paths.Count - 1))
@@ -1643,6 +1733,10 @@ Public Partial Class formPhysicsEditor
             SwitchSoundNames.Add(If(soundName, String.Empty))
             SwitchSoundData.Add(If(soundData, String.Empty))
             SwitchSoundVolumes.Add(Math.Max(0, Math.Min(200, soundVolume)))
+            While SwitchLightIDs.Count < SwitchZones.Count - 1 : SwitchLightIDs.Add(String.Empty) : End While
+            While SwitchLightTimes.Count < SwitchZones.Count - 1 : SwitchLightTimes.Add(1000) : End While
+            SwitchLightIDs.Add(String.Empty)
+            SwitchLightTimes.Add(1000)
             selectedSwitch = SwitchZones.Count - 1
             selectedObstacle = -1
             selectedIndex = -1
@@ -1659,6 +1753,8 @@ Public Partial Class formPhysicsEditor
             If selectedSwitch < SwitchSoundNames.Count Then SwitchSoundNames.RemoveAt(selectedSwitch)
             If selectedSwitch < SwitchSoundData.Count Then SwitchSoundData.RemoveAt(selectedSwitch)
             If selectedSwitch < SwitchSoundVolumes.Count Then SwitchSoundVolumes.RemoveAt(selectedSwitch)
+            If selectedSwitch < SwitchLightIDs.Count Then SwitchLightIDs.RemoveAt(selectedSwitch)
+            If selectedSwitch < SwitchLightTimes.Count Then SwitchLightTimes.RemoveAt(selectedSwitch)
             selectedSwitch = -1
             Invalidate()
             RaiseEvent SelectionChanged(Me, EventArgs.Empty)
@@ -1685,6 +1781,18 @@ Public Partial Class formPhysicsEditor
             While SwitchSoundVolumes.Count < SwitchZones.Count : SwitchSoundVolumes.Add(100) : End While
             SwitchSoundVolumes(selectedSwitch) = Math.Max(0, Math.Min(200, volume))
             Invalidate()
+        End Sub
+
+        Public Sub SetSelectedSwitchLights(ByVal ids As String)
+            If selectedSwitch < 0 OrElse selectedSwitch >= SwitchZones.Count Then Return
+            While SwitchLightIDs.Count < SwitchZones.Count : SwitchLightIDs.Add(String.Empty) : End While
+            SwitchLightIDs(selectedSwitch) = If(ids, String.Empty)
+        End Sub
+
+        Public Sub SetSelectedSwitchLightTime(ByVal milliseconds As Integer)
+            If selectedSwitch < 0 OrElse selectedSwitch >= SwitchZones.Count Then Return
+            While SwitchLightTimes.Count < SwitchZones.Count : SwitchLightTimes.Add(1000) : End While
+            SwitchLightTimes(selectedSwitch) = Math.Max(50, Math.Min(600000, milliseconds))
         End Sub
 
         Public Function SpliceActiveBoundary() As Boolean

@@ -912,6 +912,10 @@ Public Class Coding
                                             nodeBulb.SetAttribute("PhysicsSwitchSoundNames", SerializePhysicsSwitchStrings(.SnippitInfo.PhysicsSwitchZones.Count, .SnippitInfo.PhysicsSwitchSoundNames))
                                             nodeBulb.SetAttribute("PhysicsSwitchSoundVolumes", SerializePhysicsSwitchVolumes(.SnippitInfo.PhysicsSwitchZones.Count, .SnippitInfo.PhysicsSwitchSoundVolumes))
                                         End If
+                                        If .SnippitInfo.PhysicsSwitchLightIDs.Any(Function(ids) Not String.IsNullOrWhiteSpace(ids)) Then
+                                            nodeBulb.SetAttribute("PhysicsSwitchLights", SerializePhysicsSwitchStrings(.SnippitInfo.PhysicsSwitchZones.Count, .SnippitInfo.PhysicsSwitchLightIDs))
+                                            nodeBulb.SetAttribute("PhysicsSwitchLightTimes", SerializePhysicsSwitchLightTimes(.SnippitInfo.PhysicsSwitchZones.Count, .SnippitInfo.PhysicsSwitchLightTimes))
+                                        End If
                                     End If
                                     If .SnippitInfo.PhysicsLauncherEnabled Then
                                         nodeBulb.SetAttribute("PhysicsLauncherEnabled", "1")
@@ -1798,6 +1802,12 @@ Public Class Coding
                             While bulb.SnippitInfo.PhysicsSwitchSoundNames.Count > bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchSoundNames.RemoveAt(bulb.SnippitInfo.PhysicsSwitchSoundNames.Count - 1) : End While
                             While bulb.SnippitInfo.PhysicsSwitchSoundVolumes.Count < bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchSoundVolumes.Add(100) : End While
                             While bulb.SnippitInfo.PhysicsSwitchSoundVolumes.Count > bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchSoundVolumes.RemoveAt(bulb.SnippitInfo.PhysicsSwitchSoundVolumes.Count - 1) : End While
+                            If innerNode.Attributes("PhysicsSwitchLights") IsNot Nothing Then bulb.SnippitInfo.PhysicsSwitchLightIDs.AddRange(ParsePhysicsSwitchStrings(innerNode.Attributes("PhysicsSwitchLights").InnerText))
+                            If innerNode.Attributes("PhysicsSwitchLightTimes") IsNot Nothing Then bulb.SnippitInfo.PhysicsSwitchLightTimes.AddRange(ParsePhysicsSwitchLightTimes(innerNode.Attributes("PhysicsSwitchLightTimes").InnerText))
+                            While bulb.SnippitInfo.PhysicsSwitchLightIDs.Count < bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchLightIDs.Add(String.Empty) : End While
+                            While bulb.SnippitInfo.PhysicsSwitchLightTimes.Count < bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchLightTimes.Add(1000) : End While
+                            While bulb.SnippitInfo.PhysicsSwitchLightIDs.Count > bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchLightIDs.RemoveAt(bulb.SnippitInfo.PhysicsSwitchLightIDs.Count - 1) : End While
+                            While bulb.SnippitInfo.PhysicsSwitchLightTimes.Count > bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchLightTimes.RemoveAt(bulb.SnippitInfo.PhysicsSwitchLightTimes.Count - 1) : End While
                             For soundIndex As Integer = 0 To bulb.SnippitInfo.PhysicsSwitchZones.Count - 1
                                 Dim importedSoundData As String = String.Empty
                                 If importedPhysicsSounds.TryGetValue(bulb.SnippitInfo.PhysicsSwitchSoundNames(soundIndex), importedSoundData) Then
@@ -3650,6 +3660,24 @@ Public Class Coding
 
     Private Shared Function ParsePhysicsSwitchStrings(ByVal value As String) As List(Of String)
         Return New List(Of String)(If(value, String.Empty).Split(New Char() {"|"c}, StringSplitOptions.None))
+    End Function
+
+    Private Shared Function SerializePhysicsSwitchLightTimes(ByVal zoneCount As Integer, ByVal times As IList(Of Integer)) As String
+        Dim encoded As New List(Of String)()
+        For index As Integer = 0 To zoneCount - 1
+            encoded.Add(Math.Max(50, Math.Min(600000, If(index < times.Count, times(index), 1000))).ToString(Globalization.CultureInfo.InvariantCulture))
+        Next
+        Return String.Join("|", encoded.ToArray())
+    End Function
+
+    Private Shared Function ParsePhysicsSwitchLightTimes(ByVal value As String) As List(Of Integer)
+        Dim result As New List(Of Integer)()
+        For Each item As String In If(value, String.Empty).Split(New Char() {"|"c}, StringSplitOptions.None)
+            Dim time As Integer
+            result.Add(If(Integer.TryParse(item, Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, time),
+                          Math.Max(50, Math.Min(600000, time)), 1000))
+        Next
+        Return result
     End Function
 
     Private Shared Function SerializePhysicsSwitchVolumes(ByVal zoneCount As Integer, ByVal volumes As IList(Of Integer)) As String

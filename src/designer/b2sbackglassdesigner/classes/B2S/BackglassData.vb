@@ -58,6 +58,28 @@ Public Class Backglass
         End Get
     End Property
 
+    ' Backglass Brightness: the picture as it was before any brightness change and
+    ' the slider values that turned it into AdjustedImage. Only valid while the
+    ' shown picture is still AdjustedImage; any other picture change ignores it.
+    Public Class BrightnessState
+        Public ReadOnly OriginalImage As Image
+        Public ReadOnly AdjustedImage As Image
+        Public ReadOnly Brightness As Integer
+        Public ReadOnly GrillBrightness As Integer
+        Public ReadOnly IgnoreGrill As Boolean
+        Public Sub New(ByVal _original As Image, ByVal _adjusted As Image, ByVal _brightness As Integer,
+                       ByVal _grillBrightness As Integer, ByVal _ignoreGrill As Boolean)
+            OriginalImage = _original
+            AdjustedImage = _adjusted
+            Brightness = _brightness
+            GrillBrightness = _grillBrightness
+            IgnoreGrill = _ignoreGrill
+        End Sub
+        Public Function IsFor(ByVal image As Image) As Boolean
+            Return OriginalImage IsNot Nothing AndAlso image IsNot Nothing AndAlso Object.ReferenceEquals(AdjustedImage, image)
+        End Function
+    End Class
+
     Public Class Data
 
         Public Sub New()
@@ -320,6 +342,9 @@ Public Class Backglass
                 End If
             End Set
         End Property
+
+        Public Property ImageBrightness() As BrightnessState = Nothing
+        Public Property DMDImageBrightness() As BrightnessState = Nothing
 
         Public Property ThumbnailImage() As Image
 

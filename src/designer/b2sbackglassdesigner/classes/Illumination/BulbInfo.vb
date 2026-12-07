@@ -441,6 +441,11 @@
         Public PhysicsSwitchSoundNames As New List(Of String)()
         Public PhysicsSwitchSoundData As New List(Of String)()
         Public PhysicsSwitchSoundVolumes As New List(Of Integer)()
+        ' Optional lights/snippets each sensor zone turns on when the ball
+        ' enters it: comma-separated designer IDs per zone (empty = none) and
+        ' how long they stay on, in milliseconds.
+        Public PhysicsSwitchLightIDs As New List(Of String)()
+        Public PhysicsSwitchLightTimes As New List(Of Integer)()
         Public PhysicsLauncherEnabled As Boolean = False
         Public PhysicsLauncherFollowPivot As Boolean = False
         Public PhysicsLauncherTriggerType As Integer = 1

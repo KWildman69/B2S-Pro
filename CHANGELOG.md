@@ -2,6 +2,33 @@
 
 All notable B2S Pro changes are documented here. Release packages and checksums are published with each corresponding GitHub release.
 
+## Designer 2.5.0 / Server 3.0.18 — 2026-12-07
+
+**Feature Update — Switch Zones Turn On Backglass Lights, and Backglass Brightness Remembers the Original**
+
+### Important
+
+- Update both the Designer and the Server.
+- A switch zone can now turn on backglass lights and snippets.
+- Backglass Brightness keeps the original picture and settings.
+
+### Designer
+
+- Physics editor, Boundaries tab, TRIGGER SENSORS: each switch zone has a "Turns on when the ball enters:" list of lights and snippets and an "On for (seconds):" time. When the ball enters the zone, the ticked items turn on for that time and then return to how they were. This works on EM and ROM tables; on ROM tables the zone still sends its switch to the ROM as before.
+- Backglass Brightness: the window reopens with the brightness you set, and "Reset both to 0" brings back the picture as it was first loaded, also after the project is saved and opened again. Resize and Undo/Redo keep it. The original picture is stored in the project file only; exported backglass files are unchanged.
+
+### Server
+
+- Plays the switch zone lights: the ticked lights and snippets turn on when the physics ball enters the zone and go back to their previous state when the time runs out.
+
+### Compatibility
+
+- Legacy .directb2s backglasses run unchanged.
+- The new switch zone settings are written only when used, so existing B2S Pro files are unchanged until you use them and export again with Step 1 – Create B2SPro File.
+- Backglasses that use switch zone lights need Server 3.0.18.
+- ScreenRes files, Server registration, table settings, projects and backglasses are preserved.
+- The B2S Pro VPX plugin is released separately.
+
 ## Server 3.0.17 (Designer 2.4.0 unchanged) — 2026-11-29
 
 **Critical Fix — The Next Table No Longer Opens the Previous Table's Backglass**

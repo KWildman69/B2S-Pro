@@ -5,24 +5,39 @@ Public Class formBrightness
     Private sourceimage As Image = Nothing
     Private resetimage As Image = Nothing
 
+    ' The picture the returned slider values apply to (the original once one is kept).
+    Public Property ResultSourceImage As Image = Nothing
+
+    ' adjustFrom: picture the sliders change (the kept original, or the shown picture).
+    ' resetTo: picture "Reset both to 0" goes back to. brightness/grillBrightness/
+    ' ignoreGrill: the settings to show; on OK they return the chosen settings.
     Public Shadows Function ShowDialog(ByVal owner As IWin32Window,
                                        ByRef image As Image,
-                                       Optional ByVal originalBrightnessImage As Image = Nothing) As DialogResult
+                                       ByVal adjustFrom As Image,
+                                       ByVal resetTo As Image,
+                                       ByRef brightness As Integer,
+                                       ByRef grillBrightness As Integer,
+                                       ByRef ignoreGrill As Boolean) As DialogResult
         ' show dialog
-        sourceimage = image
-        resetimage = If(originalBrightnessImage, image)
-        NumericUpDownBrightness.Value = 0
-        NumericUpDownGrillBrightness.Value = 0
+        sourceimage = If(adjustFrom, image)
+        resetimage = If(resetTo, sourceimage)
+        ResultSourceImage = Nothing
         chkIgnoreGrill.Enabled = (Backglass.currentData.GrillHeight > 0 AndAlso Not Backglass.currentData.IsDMDImageShown)
-        If chkIgnoreGrill.Enabled Then chkIgnoreGrill.Checked = True Else chkIgnoreGrill.Checked = False
+        chkIgnoreGrill.Checked = chkIgnoreGrill.Enabled AndAlso ignoreGrill
         TrackBarGrillBrightness.Enabled = chkIgnoreGrill.Enabled
         NumericUpDownGrillBrightness.Enabled = chkIgnoreGrill.Enabled
+        NumericUpDownBrightness.Value = Math.Max(-100, Math.Min(100, brightness))
+        NumericUpDownGrillBrightness.Value = Math.Max(-100, Math.Min(100, grillBrightness))
         ChangeBrightness()
         ' now show the dialog
         Dim nRet As DialogResult = MyBase.ShowDialog(owner)
         If nRet = Windows.Forms.DialogResult.OK Then
             ' return new image
             image = CreateAdjustedImage(sourceimage.Size)
+            brightness = CInt(NumericUpDownBrightness.Value)
+            grillBrightness = CInt(NumericUpDownGrillBrightness.Value)
+            ignoreGrill = chkIgnoreGrill.Checked
+            ResultSourceImage = sourceimage
         End If
         Return nRet
     End Function

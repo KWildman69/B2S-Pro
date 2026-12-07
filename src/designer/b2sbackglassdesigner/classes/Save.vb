@@ -549,6 +549,12 @@ Public Class Save
                         If innerNode.Attributes("PhysicsSwitchSoundNames") IsNot Nothing Then bulb.SnippitInfo.PhysicsSwitchSoundNames.AddRange(ParsePhysicsSwitchStrings(innerNode.Attributes("PhysicsSwitchSoundNames").InnerText))
                         If innerNode.Attributes("PhysicsSwitchSoundData") IsNot Nothing Then bulb.SnippitInfo.PhysicsSwitchSoundData.AddRange(ParsePhysicsSwitchStrings(innerNode.Attributes("PhysicsSwitchSoundData").InnerText))
                         If innerNode.Attributes("PhysicsSwitchSoundVolumes") IsNot Nothing Then bulb.SnippitInfo.PhysicsSwitchSoundVolumes.AddRange(ParsePhysicsSwitchVolumes(innerNode.Attributes("PhysicsSwitchSoundVolumes").InnerText))
+                        If innerNode.Attributes("PhysicsSwitchLights") IsNot Nothing Then bulb.SnippitInfo.PhysicsSwitchLightIDs.AddRange(ParsePhysicsSwitchStrings(innerNode.Attributes("PhysicsSwitchLights").InnerText))
+                        If innerNode.Attributes("PhysicsSwitchLightTimes") IsNot Nothing Then bulb.SnippitInfo.PhysicsSwitchLightTimes.AddRange(ParsePhysicsSwitchLightTimes(innerNode.Attributes("PhysicsSwitchLightTimes").InnerText))
+                        While bulb.SnippitInfo.PhysicsSwitchLightIDs.Count < bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchLightIDs.Add(String.Empty) : End While
+                        While bulb.SnippitInfo.PhysicsSwitchLightTimes.Count < bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchLightTimes.Add(1000) : End While
+                        While bulb.SnippitInfo.PhysicsSwitchLightIDs.Count > bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchLightIDs.RemoveAt(bulb.SnippitInfo.PhysicsSwitchLightIDs.Count - 1) : End While
+                        While bulb.SnippitInfo.PhysicsSwitchLightTimes.Count > bulb.SnippitInfo.PhysicsSwitchZones.Count : bulb.SnippitInfo.PhysicsSwitchLightTimes.RemoveAt(bulb.SnippitInfo.PhysicsSwitchLightTimes.Count - 1) : End While
                         While bulb.SnippitInfo.PhysicsSwitchAngles.Count < bulb.SnippitInfo.PhysicsSwitchZones.Count
                             bulb.SnippitInfo.PhysicsSwitchAngles.Add(0.0F)
                         End While
@@ -642,9 +648,11 @@ Public Class Save
                 ' get main images
                 .ImageFileName = CheckImageFileName(.Name, topnode.SelectSingleNode("Images/BackgroundImages/MainImage").Attributes("FileName").InnerText)
                 .Image = Base64ToImage(topnode.SelectSingleNode("Images/BackgroundImages/MainImage").Attributes("Image").InnerText)
+                .ImageBrightness = ReadBrightnessState(topnode.SelectSingleNode("Images/BackgroundImages/MainImage"), .Image)
                 If topnode.SelectSingleNode("Images/DMDImages/MainImage").Attributes("Image") IsNot Nothing Then
                     .DMDImageFileName = CheckImageFileName(.Name, topnode.SelectSingleNode("Images/DMDImages/MainImage").Attributes("FileName").InnerText)
                     .DMDImage = Base64ToImage(topnode.SelectSingleNode("Images/DMDImages/MainImage").Attributes("Image").InnerText)
+                    .DMDImageBrightness = ReadBrightnessState(topnode.SelectSingleNode("Images/DMDImages/MainImage"), .DMDImage)
                 End If
                 .IsSavedImageDirty = False
                 .IsSavedDMDImageDirty = False
@@ -1088,6 +1096,10 @@ Public Class Save
                                         nodeBulb.SetAttribute("PhysicsSwitchSoundData", SerializePhysicsSwitchStrings(.SnippitInfo.PhysicsSwitchZones.Count, .SnippitInfo.PhysicsSwitchSoundData))
                                         nodeBulb.SetAttribute("PhysicsSwitchSoundVolumes", SerializePhysicsSwitchVolumes(.SnippitInfo.PhysicsSwitchZones.Count, .SnippitInfo.PhysicsSwitchSoundVolumes))
                                     End If
+                                    If .SnippitInfo.PhysicsSwitchLightIDs.Any(Function(ids) Not String.IsNullOrWhiteSpace(ids)) Then
+                                        nodeBulb.SetAttribute("PhysicsSwitchLights", SerializePhysicsSwitchStrings(.SnippitInfo.PhysicsSwitchZones.Count, .SnippitInfo.PhysicsSwitchLightIDs))
+                                        nodeBulb.SetAttribute("PhysicsSwitchLightTimes", SerializePhysicsSwitchLightTimes(.SnippitInfo.PhysicsSwitchZones.Count, .SnippitInfo.PhysicsSwitchLightTimes))
+                                    End If
                                 End If
                                 If .SnippitInfo.PhysicsLauncherEnabled Then
                                     nodeBulb.SetAttribute("PhysicsLauncherEnabled", "1")
@@ -1207,6 +1219,7 @@ Public Class Save
                 nodeBIMain.SetAttribute("RomIDType", "0")
                 nodeBIMain.SetAttribute("FileName", .ImageFileName)
                 nodeBIMain.SetAttribute("Image", ImageToBase64(.Image))
+                WriteBrightnessState(nodeBIMain, .ImageBrightness, .Image)
                 .IsSavedImageDirty = False
                 ' main DMD image with some data
                 Dim nodeDIMain As Xml.XmlElement = XML.CreateElement("MainImage")
@@ -1214,6 +1227,7 @@ Public Class Save
                 If .DMDImage IsNot Nothing Then
                     nodeDIMain.SetAttribute("FileName", .DMDImageFileName)
                     nodeDIMain.SetAttribute("Image", ImageToBase64(.DMDImage))
+                    WriteBrightnessState(nodeDIMain, .DMDImageBrightness, .DMDImage)
                     .IsSavedDMDImageDirty = False
                 End If
                 ' get thru all images
@@ -1422,6 +1436,24 @@ Public Class Save
         Return New List(Of String)(If(value, String.Empty).Split(New Char() {"|"c}, StringSplitOptions.None))
     End Function
 
+    Private Shared Function SerializePhysicsSwitchLightTimes(ByVal zoneCount As Integer, ByVal times As IList(Of Integer)) As String
+        Dim encoded As New List(Of String)()
+        For index As Integer = 0 To zoneCount - 1
+            encoded.Add(Math.Max(50, Math.Min(600000, If(index < times.Count, times(index), 1000))).ToString(Globalization.CultureInfo.InvariantCulture))
+        Next
+        Return String.Join("|", encoded.ToArray())
+    End Function
+
+    Private Shared Function ParsePhysicsSwitchLightTimes(ByVal value As String) As List(Of Integer)
+        Dim result As New List(Of Integer)()
+        For Each item As String In If(value, String.Empty).Split(New Char() {"|"c}, StringSplitOptions.None)
+            Dim time As Integer
+            result.Add(If(Integer.TryParse(item, Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, time),
+                          Math.Max(50, Math.Min(600000, time)), 1000))
+        Next
+        Return result
+    End Function
+
     Private Shared Function SerializePhysicsSwitchVolumes(ByVal zoneCount As Integer, ByVal volumes As IList(Of Integer)) As String
         Dim encoded As New List(Of String)()
         For index As Integer = 0 To zoneCount - 1
@@ -1520,6 +1552,31 @@ Public Class Save
             parsed = fallback
         End If
         Return Math.Max(minimum, Math.Min(maximum, parsed))
+    End Function
+
+    ' Backglass Brightness: project-only attributes on the MainImage node (never exported).
+    Private Shared Sub WriteBrightnessState(ByVal node As Xml.XmlElement, ByVal state As Backglass.BrightnessState, ByVal image As Image)
+        If node Is Nothing OrElse state Is Nothing OrElse Not state.IsFor(image) Then Return
+        node.SetAttribute("BrightnessOriginalImage", ImageToBase64(state.OriginalImage))
+        node.SetAttribute("Brightness", state.Brightness.ToString())
+        node.SetAttribute("GrillBrightness", state.GrillBrightness.ToString())
+        node.SetAttribute("BrightnessIgnoreGrill", If(state.IgnoreGrill, "1", "0"))
+    End Sub
+
+    Private Shared Function ReadBrightnessState(ByVal node As Xml.XmlNode, ByVal image As Image) As Backglass.BrightnessState
+        Dim element As Xml.XmlElement = TryCast(node, Xml.XmlElement)
+        If element Is Nothing OrElse image Is Nothing OrElse element.Attributes("BrightnessOriginalImage") Is Nothing Then Return Nothing
+        Dim original As Image = Nothing
+        Try
+            original = Base64ToImage(element.Attributes("BrightnessOriginalImage").InnerText)
+        Catch
+            original = Nothing
+        End Try
+        If original Is Nothing Then Return Nothing
+        Return New Backglass.BrightnessState(original, image,
+                                             ReadIntAttribute(element, "Brightness", 0, -100, 100),
+                                             ReadIntAttribute(element, "GrillBrightness", 0, -100, 100),
+                                             ReadIntAttribute(element, "BrightnessIgnoreGrill", 1, 0, 1) = 1)
     End Function
 
     Private Function CheckImageFileName(ByVal name As String, ByVal filename As String) As String

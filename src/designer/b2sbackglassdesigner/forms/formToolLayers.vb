@@ -1383,6 +1383,10 @@ Public Class formToolLayers
             ball.SnippitInfo.PhysicsSwitchSoundData.AddRange(editor.ResultSwitchSoundData)
             ball.SnippitInfo.PhysicsSwitchSoundVolumes.Clear()
             ball.SnippitInfo.PhysicsSwitchSoundVolumes.AddRange(editor.ResultSwitchSoundVolumes)
+            ball.SnippitInfo.PhysicsSwitchLightIDs.Clear()
+            ball.SnippitInfo.PhysicsSwitchLightIDs.AddRange(editor.ResultSwitchLightIDs)
+            ball.SnippitInfo.PhysicsSwitchLightTimes.Clear()
+            ball.SnippitInfo.PhysicsSwitchLightTimes.AddRange(editor.ResultSwitchLightTimes)
             ball.SnippitInfo.PhysicsLauncherEnabled = editor.ResultLauncherEnabled
             ball.SnippitInfo.PhysicsLauncherFollowPivot = editor.ResultLauncherFollowPivot
             ball.SnippitInfo.PhysicsLauncherTriggerType = editor.ResultLauncherTriggerType
@@ -1768,6 +1772,8 @@ Public Class formToolLayers
             .PhysicsSwitchSoundNames.Clear() : .PhysicsSwitchSoundNames.AddRange(source.SnippitInfo.PhysicsSwitchSoundNames)
             .PhysicsSwitchSoundData.Clear() : .PhysicsSwitchSoundData.AddRange(source.SnippitInfo.PhysicsSwitchSoundData)
             .PhysicsSwitchSoundVolumes.Clear() : .PhysicsSwitchSoundVolumes.AddRange(source.SnippitInfo.PhysicsSwitchSoundVolumes)
+            .PhysicsSwitchLightIDs.Clear() : .PhysicsSwitchLightIDs.AddRange(source.SnippitInfo.PhysicsSwitchLightIDs)
+            .PhysicsSwitchLightTimes.Clear() : .PhysicsSwitchLightTimes.AddRange(source.SnippitInfo.PhysicsSwitchLightTimes)
             .PhysicsLauncherEnabled = source.SnippitInfo.PhysicsLauncherEnabled
             .PhysicsLauncherFollowPivot = False
             .PhysicsLauncherTriggerType = source.SnippitInfo.PhysicsLauncherTriggerType

@@ -365,6 +365,10 @@ Public Partial Class B2SData
         Public Angle As Single
         Public SoundName As String = String.Empty
         Public SoundVolume As Single = 1.0F
+        ' Lights/snippets (designer IDs) turned on when the ball enters, and
+        ' how long they stay on in milliseconds.
+        Public LightIDs As Integer() = New Integer() {}
+        Public LightTime As Integer = 1000
     End Class
     Public Class PhysicsLauncher
         Public TriggerType As Integer
@@ -502,10 +506,12 @@ Public Partial Class B2SData
             If returnSwitchZones IsNot Nothing Then
                 For Each zone As PhysicsSwitchZone In returnSwitchZones
                     If zone IsNot Nothing AndAlso zone.Bounds.Width > 0.0F AndAlso zone.Bounds.Height > 0.0F AndAlso
-                       (zone.SwitchID > 0 OrElse Not String.IsNullOrWhiteSpace(zone.SoundName)) Then
+                       (zone.SwitchID > 0 OrElse Not String.IsNullOrWhiteSpace(zone.SoundName) OrElse
+                        (zone.LightIDs IsNot Nothing AndAlso zone.LightIDs.Length > 0)) Then
                         switchZones.Add(New PhysicsSwitchZone With {.Bounds = zone.Bounds, .SwitchID = Math.Max(0, zone.SwitchID),
                             .Angle = NormalizeSwitchAngle(zone.Angle), .SoundName = If(zone.SoundName, String.Empty).Trim(),
-                            .SoundVolume = Math.Max(0.0F, Math.Min(2.0F, zone.SoundVolume))})
+                            .SoundVolume = Math.Max(0.0F, Math.Min(2.0F, zone.SoundVolume)),
+                            .LightIDs = If(zone.LightIDs, New Integer() {}), .LightTime = Math.Max(50, Math.Min(600000, zone.LightTime))})
                         switchZoneInside.Add(False)
                     End If
                 Next
@@ -884,6 +890,9 @@ Public Partial Class B2SData
                 If Not switchZoneInside(index) AndAlso (inside OrElse crossed) Then
                     If zone.SwitchID > 0 Then PulsePhysicsSwitch(zone.SwitchID)
                     If Not String.IsNullOrWhiteSpace(zone.SoundName) Then PlayPhysicsSound(zone.SoundName, zone.SoundVolume)
+#If Not PHYSICS_PREVIEW Then
+                    If zone.LightIDs IsNot Nothing AndAlso zone.LightIDs.Length > 0 Then TurnOnSwitchZoneLights(zone.LightIDs, zone.LightTime)
+#End If
                 End If
                 switchZoneInside(index) = inside
             Next

@@ -2807,13 +2807,23 @@ Public Class formDesigner
                 If formResize.ShowDialog(Me, newsize) = Windows.Forms.DialogResult.OK Then
                     Backglass.currentBulbs.Resize(image.Size, newsize)
                     Backglass.currentScores.Resize(image.Size, newsize)
-                    Undo.AddEntry(New Undo.UndoEntry(Undo.Type.ImageResized, image, Backglass.currentData.IsDMDImageShown))
+                    Dim resizeEntry As New Undo.UndoEntry(Undo.Type.ImageResized, image, Backglass.currentData.IsDMDImageShown)
+                    resizeEntry.BrightnessBefore = If(Backglass.currentData.IsDMDImageShown, Backglass.currentData.DMDImageBrightness, Backglass.currentData.ImageBrightness)
+                    Undo.AddEntry(resizeEntry)
                     Dim newimage As Image = image.Resized(newsize)
+                    ' Backglass Brightness: the kept original is resized with the picture.
+                    Dim kept As Backglass.BrightnessState = resizeEntry.BrightnessBefore
+                    Dim resizedState As Backglass.BrightnessState = Nothing
+                    If kept IsNot Nothing AndAlso kept.IsFor(image) Then
+                        resizedState = New Backglass.BrightnessState(kept.OriginalImage.Resized(newsize), newimage, kept.Brightness, kept.GrillBrightness, kept.IgnoreGrill)
+                    End If
                     If Backglass.currentData.IsDMDImageShown Then
                         Backglass.currentImages.Resize(Images.eImageInfoType.DMDImage, newsize)
+                        Backglass.currentData.DMDImageBrightness = resizedState
                         Backglass.currentTabPage.DMDImage = newimage
                     Else
                         Backglass.currentImages.Resize(Images.eImageInfoType.BackgroundImage, newsize)
+                        Backglass.currentData.ImageBrightness = resizedState
                         Backglass.currentTabPage.Image = newimage
                     End If
                     UpdateStatusBar(Me, Backglass.currentTabPage)
@@ -2827,12 +2837,31 @@ Public Class formDesigner
             Dim useDMD As Boolean = Backglass.currentData.IsDMDImageShown
             Dim image As Image = If(useDMD, Backglass.currentData.DMDImage, Backglass.currentData.Image)
             If image IsNot Nothing Then
-                Dim originalBrightnessImage As Image = FindOriginalBrightnessImage(image, useDMD)
-                If formBrightness.ShowDialog(Me, image, originalBrightnessImage) = Windows.Forms.DialogResult.OK Then
-                    Undo.AddEntry(New Undo.UndoEntry(Undo.Type.ImageBrightnessChanged, If(useDMD, Backglass.currentData.DMDImage, Backglass.currentData.Image), useDMD))
+                ' A kept original is used only while the shown picture is still the one it made.
+                Dim kept As Backglass.BrightnessState = If(useDMD, Backglass.currentData.DMDImageBrightness, Backglass.currentData.ImageBrightness)
+                If kept IsNot Nothing AndAlso Not kept.IsFor(image) Then kept = Nothing
+                Dim adjustFrom As Image = If(kept IsNot Nothing, kept.OriginalImage, image)
+                Dim resetTo As Image = If(kept IsNot Nothing, kept.OriginalImage, FindOriginalBrightnessImage(image, useDMD))
+                Dim brightness As Integer = If(kept IsNot Nothing, kept.Brightness, 0)
+                Dim grillBrightness As Integer = If(kept IsNot Nothing, kept.GrillBrightness, 0)
+                Dim ignoreGrill As Boolean = If(kept IsNot Nothing, kept.IgnoreGrill, True)
+                If formBrightness.ShowDialog(Me, image, adjustFrom, resetTo, brightness, grillBrightness, ignoreGrill) = Windows.Forms.DialogResult.OK Then
+                    Dim original As Image = formBrightness.ResultSourceImage
+                    Dim entry As New Undo.UndoEntry(Undo.Type.ImageBrightnessChanged, If(useDMD, Backglass.currentData.DMDImage, Backglass.currentData.Image), useDMD)
+                    entry.BrightnessBefore = If(useDMD, Backglass.currentData.DMDImageBrightness, Backglass.currentData.ImageBrightness)
+                    Undo.AddEntry(entry)
+                    ' Both at 0: show the original picture itself and keep nothing extra.
+                    Dim state As Backglass.BrightnessState = Nothing
+                    If brightness = 0 AndAlso grillBrightness = 0 AndAlso original IsNot Nothing Then
+                        image = original
+                    ElseIf original IsNot Nothing Then
+                        state = New Backglass.BrightnessState(original, image, brightness, grillBrightness, ignoreGrill)
+                    End If
                     If useDMD Then
+                        Backglass.currentData.DMDImageBrightness = state
                         Backglass.currentTabPage.DMDImage = image
                     Else
+                        Backglass.currentData.ImageBrightness = state
                         Backglass.currentTabPage.Image = image
                     End If
                     Backglass.currentTabPage.Zoom(tscmbZoomInPercent.Text)

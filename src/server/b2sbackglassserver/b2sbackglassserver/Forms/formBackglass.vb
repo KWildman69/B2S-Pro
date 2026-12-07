@@ -4122,6 +4122,11 @@ Public Class formBackglass
                         If physicsSwitchZones IsNot Nothing AndAlso innerNode.Attributes("PhysicsSwitchSoundVolumes") IsNot Nothing Then
                             ApplyPhysicsSwitchSoundVolumes(innerNode.Attributes("PhysicsSwitchSoundVolumes").InnerText, physicsSwitchZones)
                         End If
+                        If physicsSwitchZones IsNot Nothing AndAlso innerNode.Attributes("PhysicsSwitchLights") IsNot Nothing Then
+                            ApplyPhysicsSwitchLights(innerNode.Attributes("PhysicsSwitchLights").InnerText,
+                                                     If(innerNode.Attributes("PhysicsSwitchLightTimes") IsNot Nothing, innerNode.Attributes("PhysicsSwitchLightTimes").InnerText, String.Empty),
+                                                     physicsSwitchZones)
+                        End If
                         If innerNode.Attributes("PhysicsLauncherEnabled") IsNot Nothing AndAlso innerNode.Attributes("PhysicsLauncherEnabled").InnerText = "1" Then
                             physicsLauncher = New B2SData.PhysicsLauncher With {.TriggerType = 1, .Angle = -90.0F, .Strength = 900.0F}
                             If innerNode.Attributes("PhysicsLauncherFollowPivot") IsNot Nothing Then physicsLauncher.FollowPivot = (innerNode.Attributes("PhysicsLauncherFollowPivot").InnerText = "1")
@@ -5700,6 +5705,26 @@ Public Class formBackglass
             Dim volumePercent As Integer
             If Integer.TryParse(encoded(index), Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, volumePercent) Then
                 zones(index).SoundVolume = Math.Max(0.0F, Math.Min(2.0F, volumePercent / 100.0F))
+            End If
+        Next
+    End Sub
+
+    ' PhysicsSwitchLights = "id,id|id|..." (designer IDs per zone),
+    ' PhysicsSwitchLightTimes = "ms|ms|..." (how long they stay on).
+    Private Sub ApplyPhysicsSwitchLights(ByVal value As String, ByVal times As String, ByVal zones As List(Of B2SData.PhysicsSwitchZone))
+        If value Is Nothing OrElse zones Is Nothing Then Return
+        Dim encoded As String() = value.Split(New Char() {"|"c}, StringSplitOptions.None)
+        Dim encodedTimes As String() = If(times, String.Empty).Split(New Char() {"|"c}, StringSplitOptions.None)
+        For index As Integer = 0 To Math.Min(encoded.Length, zones.Count) - 1
+            Dim ids As New List(Of Integer)()
+            For Each part As String In encoded(index).Split(","c)
+                Dim id As Integer
+                If Integer.TryParse(part.Trim(), Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, id) AndAlso id > 0 AndAlso Not ids.Contains(id) Then ids.Add(id)
+            Next
+            zones(index).LightIDs = ids.ToArray()
+            Dim time As Integer
+            If index < encodedTimes.Length AndAlso Integer.TryParse(encodedTimes(index), Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, time) Then
+                zones(index).LightTime = Math.Max(50, Math.Min(600000, time))
             End If
         Next
     End Sub

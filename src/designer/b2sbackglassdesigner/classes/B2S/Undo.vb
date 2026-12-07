@@ -39,6 +39,9 @@ Public Class Undo
         Public Data4 As Object = Nothing
         Public Owner As B2STabPage = Nothing
         Public RedoItem As Object = Nothing
+        ' Backglass Brightness kept original/settings before and after this entry (ImageResized, ImageBrightnessChanged).
+        Public BrightnessBefore As Backglass.BrightnessState = Nothing
+        Public BrightnessAfter As Backglass.BrightnessState = Nothing
 
         Public Sub New(ByVal _type As Type, ByVal _item As Object)
             Type = _type
@@ -260,9 +263,13 @@ Public Class Undo
                 Dim useDMD As Boolean = (entry.Data1 IsNot Nothing AndAlso CBool(entry.Data1))
                 If useDMD Then
                     If undoing Then entry.RedoItem = target.DMDImage
+                    If undoing Then entry.BrightnessAfter = target.BackglassData.DMDImageBrightness
+                    target.BackglassData.DMDImageBrightness = If(undoing, entry.BrightnessBefore, entry.BrightnessAfter)
                     target.DMDImage = DirectCast(If(undoing, entry.Item, entry.RedoItem), Image)
                 Else
                     If undoing Then entry.RedoItem = target.Image
+                    If undoing Then entry.BrightnessAfter = target.BackglassData.ImageBrightness
+                    target.BackglassData.ImageBrightness = If(undoing, entry.BrightnessBefore, entry.BrightnessAfter)
                     target.Image = DirectCast(If(undoing, entry.Item, entry.RedoItem), Image)
                 End If
 

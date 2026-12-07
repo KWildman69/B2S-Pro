@@ -425,6 +425,40 @@ Public Partial Class B2SData
 
     Private Shared Sub PhysicsClockTick(ByVal sender As Object, ByVal e As EventArgs)
         SynchronizePhysics()
+        ExpireSwitchZoneLights()
+    End Sub
+
+    ' Lights/snippets a physics switch zone turned on: when each goes back,
+    ' and whether it was showing before the zone lit it.
+    Private Shared ReadOnly switchZoneLightUntil As New Generic.Dictionary(Of B2SPictureBox, DateTime)()
+    Private Shared ReadOnly switchZoneLightWasVisible As New Generic.Dictionary(Of B2SPictureBox, Boolean)()
+
+    Friend Shared Sub TurnOnSwitchZoneLights(ByVal ids As Integer(), ByVal milliseconds As Integer)
+        If ids Is Nothing Then Return
+        Dim offAt As DateTime = DateTime.UtcNow.AddMilliseconds(Math.Max(50, Math.Min(600000, milliseconds)))
+        For Each id As Integer In ids
+            Dim key As String = "PictureBox" & id.ToString(Globalization.CultureInfo.InvariantCulture)
+            Dim picture As B2SPictureBox = Nothing
+            If Not Illuminations.TryGetValue(key, picture) Then DMDIlluminations.TryGetValue(key, picture)
+            ' Self-turning snippets are shown by their rotation, not Visible.
+            If picture Is Nothing OrElse picture.IsDisposed OrElse picture.NativeRotation Then Continue For
+            If Not switchZoneLightUntil.ContainsKey(picture) Then switchZoneLightWasVisible(picture) = picture.Visible
+            switchZoneLightUntil(picture) = offAt
+            picture.Visible = True
+        Next
+    End Sub
+
+    Private Shared Sub ExpireSwitchZoneLights()
+        If switchZoneLightUntil.Count = 0 Then Return
+        Dim now As DateTime = DateTime.UtcNow
+        Dim expired As Generic.List(Of B2SPictureBox) = switchZoneLightUntil.Where(Function(item) item.Value <= now).Select(Function(item) item.Key).ToList()
+        For Each picture As B2SPictureBox In expired
+            switchZoneLightUntil.Remove(picture)
+            Dim wasVisible As Boolean = False
+            switchZoneLightWasVisible.TryGetValue(picture, wasVisible)
+            switchZoneLightWasVisible.Remove(picture)
+            If Not picture.IsDisposed Then picture.Visible = wasVisible
+        Next
     End Sub
 
     Friend Shared Sub SynchronizePhysics()
@@ -1851,6 +1885,8 @@ Public Partial Class B2SData
         UsedMotionPathStopSwitchIDs.Clear()
         UsedMotionPathResumeSwitchIDs.Clear()
         UsedMotionPathRemoveSwitchIDs.Clear()
+        switchZoneLightUntil.Clear()
+        switchZoneLightWasVisible.Clear()
         PivotSwitchIDs.Clear()
         UsedAnimationSwitchIDs.Clear()
         UsedRandomAnimationSwitchIDs.Clear()
