@@ -196,6 +196,7 @@ Public Class Save
                         If innerNode.Attributes("ReelDigitWidth") IsNot Nothing Then score.ReelDigitWidth = Math.Max(0, CInt(innerNode.Attributes("ReelDigitWidth").InnerText))
                         If innerNode.Attributes("ReelDigitsOnly") IsNot Nothing Then score.DigitsOnly = (innerNode.Attributes("ReelDigitsOnly").InnerText = "1")
                         If innerNode.Attributes("ReelDigitsColor") IsNot Nothing Then score.DigitsColor = String2Color(innerNode.Attributes("ReelDigitsColor").InnerText)
+                        ReelAndLED.ScoreInfo.ReadRomMechReel(innerNode, score)
                         score.ReelColor = _backglassData.ReelColor
                         If innerNode.Attributes("ReelColor") IsNot Nothing Then
                             score.ReelColor = String2Color(innerNode.Attributes("ReelColor").InnerText.Replace(";", "."))
@@ -852,6 +853,7 @@ Public Class Save
                             If .ReelDigitWidth > 0 Then nodeScore.SetAttribute("ReelDigitWidth", .ReelDigitWidth.ToString())
                             If .DigitsOnly Then nodeScore.SetAttribute("ReelDigitsOnly", "1")
                             If .DigitsOnly AndAlso Not .DigitsColor.IsEmpty Then nodeScore.SetAttribute("ReelDigitsColor", Color2String(.DigitsColor))
+                            ReelAndLED.ScoreInfo.WriteRomMechReel(nodeScore, score.Value)
                             If .ReelColor <> Nothing Then
                                 nodeScore.SetAttribute("ReelColor", Color2String(.ReelColor))
                             End If

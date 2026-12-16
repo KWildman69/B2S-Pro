@@ -937,6 +937,9 @@ Public Class B2STabPage
             formSetReelIllumination.TestIlluminate = AddressOf DrawIlluminatedReelImage
             formSetReelIllumination.DigitsOnly = SelectedScore.DigitsOnly
             formSetReelIllumination.DigitsColor = SelectedScore.DigitsColor
+            formSetReelIllumination.RomMechReel = SelectedScore.RomMechReel
+            formSetReelIllumination.RomMechFirst = SelectedScore.RomMechFirst
+            formSetReelIllumination.RomMechSteps = SelectedScore.RomMechSteps
             formSetReelIllumination.ShowDialog(Me, reelillulocation, reelillub2sid, reelillub2sidtype, reelillub2svalue, reelilluintensity,
                                                reel3Denabled, reel3Dbrightness, reel3Dtemperature, reel3Ddepth, reel3Dglass,
                                                reel3Dstyle, reel3Dcurve, reel3Dshadow, reel3DglassStyle,
@@ -963,6 +966,9 @@ Public Class B2STabPage
             If glassSettings IsNot Nothing Then SelectedScore.BehindGlass = glassSettings.Clone()
             SelectedScore.DigitsOnly = formSetReelIllumination.DigitsOnly
             SelectedScore.DigitsColor = formSetReelIllumination.DigitsColor
+            SelectedScore.RomMechReel = formSetReelIllumination.RomMechReel
+            SelectedScore.RomMechFirst = formSetReelIllumination.RomMechFirst
+            SelectedScore.RomMechSteps = formSetReelIllumination.RomMechSteps
             BackglassData.IsDirty = True
             Me.Invalidate()
         End If

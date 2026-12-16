@@ -2,6 +2,30 @@
 
 All notable B2S Pro changes are documented here. Release packages and checksums are published with each corresponding GitHub release.
 
+## Designer 2.6.0 (Server 3.0.18 unchanged) — 2026-12-16
+
+**Feature Update — Score Reels Turned by the ROM, and a VPX Program Choice for the ID Tester**
+
+### Important
+
+- Update the Designer; the Server is already 3.0.18.
+- Score reels can be turned by the ROM's own reel motors (B2S Pro VPX plugin).
+- The ID Tester can start any VPX program you choose.
+
+### Designer
+
+- Reel Lighting & 3D: a ROM REEL (VPX plugin) box. "Turned by the ROM's reel motors" makes a score reel follow the reel motors that PinMAME runs, as on the real machine, for games whose ROM drives stepper reels instead of sending score digits (for example Stern Spike 1 games such as Primus). "First mech" is the motor of the first digit and "Steps per number" is how far a motor moves for one number.
+- ID Tester: right-click the ID Tester button and choose "Choose VPX program..." to pick any VPX program (for example VPX 10.9 instead of 10.8.1). The choice stays the default for every later ID Tester run. A normal click works as before.
+
+### Compatibility
+
+- ROM-turned reels are played by the B2S Pro VPX plugin 1.8.0 in VPinballX_BGFX 10.9.0. The B2S Server does not turn them.
+- Legacy .directb2s backglasses run unchanged.
+- The ROM reel settings are written only when ticked, so existing B2S Pro files are unchanged until you use them and export again with Step 1 – Create B2SPro File.
+- The Server 3.0.18 packages and setup are unchanged.
+- ScreenRes files, Server registration, table settings, projects and backglasses are preserved.
+- The B2S Pro VPX plugin is released separately.
+
 ## Designer 2.5.0 / Server 3.0.18 — 2026-12-07
 
 **Feature Update — Switch Zones Turn On Backglass Lights, and Backglass Brightness Remembers the Original**

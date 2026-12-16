@@ -94,6 +94,37 @@ Public Module IDTester
                Directory.Exists(config.TablesFolder)
     End Function
 
+    ''' <summary>
+    ''' Let the user pick which VPX program (version) the ID Tester launches.
+    ''' Only the saved VPX program changes; the tables folder is kept as saved.
+    ''' </summary>
+    Public Sub ChooseVPXProgram(ByVal owner As IWin32Window)
+        Try
+            Dim config As IDTesterConfig = ReadConfig()
+            If config Is Nothing Then config = New IDTesterConfig()
+            Using picker As New OpenFileDialog()
+                picker.Title = "Choose the VPX program the ID Tester should launch"
+                picker.Filter = "VPX executable (*.exe)|*.exe"
+                picker.CheckFileExists = True
+                If File.Exists(config.VPXExecutable) Then
+                    picker.InitialDirectory = Path.GetDirectoryName(config.VPXExecutable)
+                    picker.FileName = Path.GetFileName(config.VPXExecutable)
+                End If
+                If picker.ShowDialog(owner) <> DialogResult.OK Then Return
+                config.VPXExecutable = Path.GetFullPath(picker.FileName)
+            End Using
+            SaveConfig(config)
+            Dim version As String = FileVersionInfo.GetVersionInfo(config.VPXExecutable).ProductVersion
+            MessageBox.Show(owner,
+                "The ID Tester will now launch:" & Environment.NewLine & config.VPXExecutable &
+                If(String.IsNullOrWhiteSpace(version), String.Empty, Environment.NewLine & "Version " & version.Trim()),
+                "ID Tester", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Catch ex As Exception
+            MessageBox.Show(owner, "The ID Tester VPX program could not be changed." & Environment.NewLine & ex.Message,
+                            "ID Tester", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+
     Private Function MatchingTablePath(ByVal tablesFolder As String, ByVal backglassName As String) As String
         Return Path.Combine(tablesFolder, backglassName & ".vpx")
     End Function

@@ -402,9 +402,16 @@ Public Class formDesigner
         tsbIDTester = New ToolStripButton() With {
             .Name = "tsbIDTester",
             .Text = "ID" & vbLf & "TESTER",
-            .ToolTipText = "Run the separate ID tester with a VPX table"
+            .ToolTipText = "Run the separate ID tester with a VPX table" & vbLf & "Right-click to choose the VPX program (version)"
         }
         AddHandler tsbIDTester.Click, AddressOf IDTester_Click
+        ' Right-click offers the VPX program choice without changing the button itself.
+        Dim idTesterMenu As New ContextMenuStrip()
+        idTesterMenu.Items.Add("Choose VPX program...", Nothing, Sub() IDTester.ChooseVPXProgram(Me))
+        AddHandler tsbIDTester.MouseUp,
+            Sub(menuSender As Object, menuArgs As MouseEventArgs)
+                If menuArgs.Button = MouseButtons.Right Then idTesterMenu.Show(Cursor.Position)
+            End Sub
         tsB2SDesigner.Items.Insert(previewIndex + 3, tsbIDTester)
 
         ' Keep the existing save/export progress control and its behavior, but

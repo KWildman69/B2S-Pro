@@ -70,6 +70,12 @@
         Public DigitsOnly As Boolean = False
         ' Digits only number colour (ReelDigitsColor). Color.Empty = the picture's own ink.
         Public DigitsColor As Color = Color.Empty
+        ' B2S Pro ROM reels (ReelRomMech): each number, left to right, follows one ROM
+        ' mech (a stepper reel) from RomMechFirst on; RomMechSteps steps per number.
+        ' Off is the previous behavior; files without it are unchanged.
+        Public RomMechReel As Boolean = False
+        Public RomMechFirst As Integer = 0
+        Public RomMechSteps As Integer = 20
 
 
         Public PerfectScaleWidthFix As Boolean = False
@@ -124,6 +130,23 @@
             BehindGlass = If(source.BehindGlass Is Nothing, ReelBehindGlass.Settings.Neutral(), source.BehindGlass.Clone())
             DigitsOnly = source.DigitsOnly
             DigitsColor = source.DigitsColor
+        End Sub
+
+        ' ROM reel attributes, shared by the project file and the export. Only
+        ' written when on, so other reels and files are unchanged.
+        Public Shared Sub WriteRomMechReel(ByVal node As Xml.XmlElement, ByVal score As ScoreInfo)
+            If node Is Nothing OrElse score Is Nothing OrElse Not score.RomMechReel Then Return
+            node.SetAttribute("ReelRomMech", "1")
+            node.SetAttribute("ReelRomMechFirst", Math.Max(0, score.RomMechFirst).ToString())
+            node.SetAttribute("ReelRomMechSteps", Math.Max(1, score.RomMechSteps).ToString())
+        End Sub
+
+        Public Shared Sub ReadRomMechReel(ByVal node As Xml.XmlElement, ByVal score As ScoreInfo)
+            If node Is Nothing OrElse score Is Nothing Then Return
+            score.RomMechReel = node.Attributes("ReelRomMech") IsNot Nothing AndAlso node.Attributes("ReelRomMech").InnerText = "1"
+            Dim value As Integer
+            If node.Attributes("ReelRomMechFirst") IsNot Nothing AndAlso Integer.TryParse(node.Attributes("ReelRomMechFirst").InnerText, value) Then score.RomMechFirst = Math.Max(0, value)
+            If node.Attributes("ReelRomMechSteps") IsNot Nothing AndAlso Integer.TryParse(node.Attributes("ReelRomMechSteps").InnerText, value) Then score.RomMechSteps = Math.Max(1, value)
         End Sub
 
         ' The 3D look is not drawn on a Digits only reel (its settings are kept).

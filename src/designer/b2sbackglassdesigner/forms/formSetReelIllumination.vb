@@ -31,6 +31,11 @@ Public Class formSetReelIllumination
     Private ReadOnly btnDigitsOriginal As New Button()
     Private ReadOnly digitsSwatch As New Panel()
     Private ReadOnly digitsTip As New ToolTip()
+    ' ROM reel: each number follows one ROM mech (a stepper reel), B2S Pro files.
+    Private ReadOnly chkRomMech As New CheckBox()
+    Private ReadOnly numRomMechFirst As New NumericUpDown()
+    Private ReadOnly numRomMechSteps As New NumericUpDown()
+    Private romMechGroup As GroupBox = Nothing
     Private ReadOnly trackReelDividerWidth As New TrackBar()
     Private ReadOnly numReelDividerWidth As New NumericUpDown()
     ' Behind glass style: the Reel Glass Lab sliders, in the lab's order.
@@ -92,6 +97,44 @@ Public Class formSetReelIllumination
         Set(ByVal value As Color)
             digitsColorValue = value
             UpdateDigitsSwatch()
+        End Set
+    End Property
+
+    ' The selected reel's ROM reel settings; set before ShowDialog, read after.
+    Public Property RomMechReel As Boolean
+        Get
+            Return chkRomMech.Checked
+        End Get
+        Set(ByVal value As Boolean)
+            Dim wasIgnoring As Boolean = ignoreChanges
+            ignoreChanges = True
+            chkRomMech.Checked = value
+            ignoreChanges = wasIgnoring
+            UpdateRomMechEnabledState()
+        End Set
+    End Property
+
+    Public Property RomMechFirst As Integer
+        Get
+            Return CInt(numRomMechFirst.Value)
+        End Get
+        Set(ByVal value As Integer)
+            Dim wasIgnoring As Boolean = ignoreChanges
+            ignoreChanges = True
+            numRomMechFirst.Value = Math.Max(numRomMechFirst.Minimum, Math.Min(numRomMechFirst.Maximum, value))
+            ignoreChanges = wasIgnoring
+        End Set
+    End Property
+
+    Public Property RomMechSteps As Integer
+        Get
+            Return CInt(numRomMechSteps.Value)
+        End Get
+        Set(ByVal value As Integer)
+            Dim wasIgnoring As Boolean = ignoreChanges
+            ignoreChanges = True
+            numRomMechSteps.Value = Math.Max(numRomMechSteps.Minimum, Math.Min(numRomMechSteps.Maximum, value))
+            ignoreChanges = wasIgnoring
         End Set
     End Property
 
@@ -401,6 +444,37 @@ Public Class formSetReelIllumination
                                             End Sub
         UpdateDigitsSwatch()
 
+        romMechGroup = New GroupBox() With {
+            .Text = "ROM REEL (VPX plugin)",
+            .Location = New Point(10, 513),
+            .Size = New Size(227, 106)
+        }
+        chkRomMech.Text = "Turned by the ROM's reel motors"
+        chkRomMech.AutoSize = True
+        chkRomMech.Location = New Point(12, 22)
+        Dim romMechFirstLabel As New Label() With {.Text = "First mech", .AutoSize = True, .Location = New Point(12, 50)}
+        numRomMechFirst.Minimum = 0
+        numRomMechFirst.Maximum = 63
+        numRomMechFirst.SetBounds(150, 47, 65, 24)
+        Dim romMechStepsLabel As New Label() With {.Text = "Steps per number", .AutoSize = True, .Location = New Point(12, 78)}
+        numRomMechSteps.Minimum = 1
+        numRomMechSteps.Maximum = 1000
+        numRomMechSteps.Value = 20
+        numRomMechSteps.SetBounds(150, 75, 65, 24)
+        romMechGroup.Controls.Add(chkRomMech)
+        romMechGroup.Controls.Add(romMechFirstLabel)
+        romMechGroup.Controls.Add(numRomMechFirst)
+        romMechGroup.Controls.Add(romMechStepsLabel)
+        romMechGroup.Controls.Add(numRomMechSteps)
+        Controls.Add(romMechGroup)
+        rollTimeTip.SetToolTip(chkRomMech, "The ROM turns this reel itself, like the real machine: each number, left to right, follows one ROM mech (reel motor). Works in the VPX plugin.")
+        rollTimeTip.SetToolTip(numRomMechFirst, "The ROM mech of the leftmost number; the next numbers follow the next mechs.")
+        rollTimeTip.SetToolTip(numRomMechSteps, "Motor steps from one number to the next on the reel.")
+        AddHandler chkRomMech.CheckedChanged, AddressOf RomMechValueChanged
+        AddHandler numRomMechFirst.ValueChanged, AddressOf RomMechValueChanged
+        AddHandler numRomMechSteps.ValueChanged, AddressOf RomMechValueChanged
+        UpdateRomMechEnabledState()
+
         Dim neutral As New Label() With {
             .Text = "4000 K is neutral. Higher roll time = slower reels (all reels on this backglass).",
             .Dock = DockStyle.Fill,
@@ -446,7 +520,7 @@ Public Class formSetReelIllumination
     ' window is too short for every slider, the box scrolls inside itself.
     Private Sub BuildResizingLayout(ByVal dividerGroup As GroupBox, ByVal reelGroup As GroupBox)
         SuspendLayout()
-        For Each child As Control In New Control() {grpGeneral, dividerGroup, digitsGroup, reelGroup, glassGroup, btnTestSpin, btnOk, btnCancel}
+        For Each child As Control In New Control() {grpGeneral, dividerGroup, digitsGroup, romMechGroup, reelGroup, glassGroup, btnTestSpin, btnOk, btnCancel}
             Controls.Remove(child)
         Next
 
@@ -478,6 +552,9 @@ Public Class formSetReelIllumination
         left.Controls.Add(grpGeneral)
         left.Controls.Add(dividerGroup)
         left.Controls.Add(digitsGroup)
+        romMechGroup.Location = New Point(10, 513)
+        romMechGroup.Anchor = AnchorStyles.Top Or AnchorStyles.Left
+        left.Controls.Add(romMechGroup)
         root.Controls.Add(left, 0, 0)
 
         reelGroup.Dock = DockStyle.Fill
@@ -650,6 +727,17 @@ Public Class formSetReelIllumination
         IsDirty = True
         RaiseEvent DigitsOnlyChanged(chkDigitsOnly.Checked)
         If testSpinWindow IsNot Nothing AndAlso Not testSpinWindow.IsDisposed Then testSpinWindow.SettingsChanged()
+    End Sub
+
+    Private Sub RomMechValueChanged(ByVal sender As Object, ByVal e As EventArgs)
+        UpdateRomMechEnabledState()
+        If ignoreChanges Then Return
+        IsDirty = True
+    End Sub
+
+    Private Sub UpdateRomMechEnabledState()
+        numRomMechFirst.Enabled = chkRomMech.Checked
+        numRomMechSteps.Enabled = chkRomMech.Checked
     End Sub
 
     Private Sub DigitsColor_Click(ByVal sender As Object, ByVal e As EventArgs)
