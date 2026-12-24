@@ -142,8 +142,8 @@ Write-Output "Test runner: $testOutput"
 
 if ($IncludeLocalPackage) {
     $packages = @(
-        (Join-Path $AssetRoot 'B2S-Pro-Backglass-2.6.0.zip'),
-        (Join-Path $AssetRoot 'B2S-Pro-Server-3.0.18.zip')
+        (Join-Path $AssetRoot 'B2S-Pro-Backglass-2.7.0.zip'),
+        (Join-Path $AssetRoot 'B2S-Pro-Server-3.0.19.zip')
     )
     foreach ($package in $packages) {
         $sidecar = "$package.sha256"

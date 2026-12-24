@@ -242,12 +242,17 @@ Public Partial Class B2SData
                                                    ByVal driverAngle As Single, ByVal driverAngularVelocity As Single,
                                                    ByVal target As PivotStrikeShape, ByVal targetBounds As RectangleF,
                                                    ByVal targetAngle As Single, ByVal targetAngularVelocity As Single,
-                                                   ByVal strengthPercent As Single) As Single
+                                                   ByVal strengthPercent As Single,
+                                                   Optional ByVal driverHingeVelocityX As Single = 0.0F,
+                                                   Optional ByVal driverHingeVelocityY As Single = 0.0F) As Single
+        ' driverHingeVelocityX/Y: how fast the driver's hinge itself moves (screen px/s). Zero for an ordinary
+        ' pivot; an attached (joint) driver is carried by the piece it rides on.
         If driver Is Nothing OrElse target Is Nothing OrElse Not driver.IsUsable OrElse Not target.IsUsable Then Return 0.0F
         If driverBounds.Width <= 0.0F OrElse driverBounds.Height <= 0.0F OrElse
            targetBounds.Width <= 0.0F OrElse targetBounds.Height <= 0.0F Then Return 0.0F
         ' With neither pivot moving there is no closing speed and so no push.
-        If Math.Abs(driverAngularVelocity) < 0.001F AndAlso Math.Abs(targetAngularVelocity) < 0.001F Then Return 0.0F
+        If Math.Abs(driverAngularVelocity) < 0.001F AndAlso Math.Abs(targetAngularVelocity) < 0.001F AndAlso
+           Math.Abs(driverHingeVelocityX) < 0.001F AndAlso Math.Abs(driverHingeVelocityY) < 0.001F Then Return 0.0F
         Dim driverPose As PivotStrikePose = PivotStrikePoseOf(driver, driverBounds, driverAngle)
         Dim targetPose As PivotStrikePose = PivotStrikePoseOf(target, targetBounds, targetAngle)
 
@@ -298,8 +303,8 @@ Public Partial Class B2SData
         Dim driverArmX As Single = contact.X - driverPose.HingeX, driverArmY As Single = contact.Y - driverPose.HingeY
         Dim targetArmX As Single = contact.X - targetPose.HingeX, targetArmY As Single = contact.Y - targetPose.HingeY
         ' Surface velocity of a point on a pivot: omega x arm.
-        Dim relativeX As Single = (-targetOmega * targetArmY) - (-driverOmega * driverArmY)
-        Dim relativeY As Single = (targetOmega * targetArmX) - (driverOmega * driverArmX)
+        Dim relativeX As Single = (-targetOmega * targetArmY) - (-driverOmega * driverArmY + driverHingeVelocityX)
+        Dim relativeY As Single = (targetOmega * targetArmX) - (driverOmega * driverArmX + driverHingeVelocityY)
         ' Positive when the target surface is closing on the driver along the normal.
         Dim closing As Single = relativeX * normal.X + relativeY * normal.Y
         If closing <= 0.0F Then Return 0.0F

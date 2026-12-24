@@ -2,6 +2,37 @@
 
 All notable B2S Pro changes are documented here. Release packages and checksums are published with each corresponding GitHub release.
 
+## Designer 2.7.0 / Server 3.0.19 — 2026-12-24
+
+**Feature Update — Jointed Pivots, Leading Chains, and Pivots That Knock Back and Bounce**
+
+### Important
+
+- Update both the Designer and the Server.
+- Pivots can be joined into arms and chains of any length.
+- A hit pivot can knock back, reset and bounce.
+
+### Designer
+
+- Pivot Animation: "Start in up position: move down while ON". The pivot loads at its up angle, moves down while its trigger is on and goes back up when it turns off, like a flipper turned around.
+- Pivot Animation, ATTACHED TO (JOINT): "Attached to" makes a pivot ride on another pivot, for example a forearm on an upper arm. Its pivot point becomes the joint and it turns with the piece it rides on. Pieces can be chained, and a pivot cannot be attached to itself through the chain.
+- Leads: on the last piece of a chain, "Leads: this point moves straight to a target" and Place Target make that point travel in a straight line to the target and back while the first piece's trigger is on. Every joint in the chain bends to follow. The first piece's trigger and Swing time set when and how fast it moves.
+- Test Lead plays the whole chain on the canvas, including any pivot it strikes.
+- "Strikes a physics pivot" with Contact now works from a piece in a chain: contact is checked where the piece is actually drawn.
+- Physics impact only: Impact response (Free spin, Knock down and stay down, Knock down then reset), Knockdown angle, Knockdown time and Reset delay are now in the pivot's own Pivot Animation window, and Test Spin shows the knock and reset.
+- "Bounce when it returns" for Knock down then reset: Forward past start, Back bounce and Bounce time make the pivot swing past its start, bounce back and settle.
+
+### Server
+
+- Plays the start-up position, attached and leading chains, strikes from chained pieces, and the knock, reset and return bounce.
+
+### Compatibility
+
+- These settings are played by B2S Pro Server 3.0.19 and the B2S Pro VPX plugin 1.9.0 in VPinballX_BGFX 10.9.0.
+- Legacy .directb2s backglasses run unchanged.
+- The new settings are written only when used, so existing B2S Pro files and existing strikes, such as Buckaroo's, are unchanged until you use them and export again with Step 1 – Create B2SPro File.
+- ScreenRes files, Server registration, table settings, projects and backglasses are preserved.
+- The B2S Pro VPX plugin is released separately.
 ## Designer 2.6.0 (Server 3.0.18 unchanged) — 2026-12-16
 
 **Feature Update — Score Reels Turned by the ROM, and a VPX Program Choice for the ID Tester**

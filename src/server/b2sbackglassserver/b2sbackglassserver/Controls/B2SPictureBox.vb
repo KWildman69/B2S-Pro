@@ -198,6 +198,12 @@ Public Class B2SPictureBox
     Public Property PivotPhysicsKnockdownAngle() As Single = 90.0F
     Public Property PivotPhysicsKnockdownDuration() As Integer = 180
     Public Property PivotPhysicsResetDelay() As Integer = 1000
+    ' Knock down then reset: degrees of the bounce when it returns to rest (0 = no bounce).
+    Public Property PivotPhysicsBounce() As Single = 0.0F
+    ' Degrees it swings past the rest angle first (0 = none). With it, the return speeds up into the swing.
+    Public Property PivotPhysicsBounceForward() As Single = 0.0F
+    ' Milliseconds of the forward swing (the back hops take three times as long).
+    Public Property PivotPhysicsBounceTime() As Integer = PivotPunchMath.DefaultBounceTime
     ' Optional counterweight of a free-spin physics pivot: offset of the weight
     ' from the hinge in the unrotated authored image, and gravity strength.
     Public Property PivotWeightEnabled() As Boolean = False
@@ -412,9 +418,89 @@ Public Class B2SPictureBox
     End Property
     Public ReadOnly Property VisualRotationAngle() As Single
         Get
-            Return RotationAngle + If(MotionPathRollEnabled, MotionPathRollAngle, 0.0F)
+            ' Attached to (joint): an attached pivot also turns by its parent's angle.
+            ' Leads: every piece of a leading chain takes its angle from the straight lead path instead.
+            Dim ownAngle As Single = RotationAngle
+            If PivotLeadEnd IsNot Nothing Then
+                Dim angles As Double() = PivotLeadEnd.LeadChainAngles()
+                If angles IsNot Nothing AndAlso PivotLeadIndex < angles.Length Then ownAngle = CSng(angles(PivotLeadIndex))
+            End If
+            Return ownAngle + If(MotionPathRollEnabled, MotionPathRollAngle, 0.0F) +
+                   If(PivotAttachParent IsNot Nothing, PivotAttachParent.VisualRotationAngle, 0.0F)
         End Get
     End Property
+
+    ' Leads (PivotPunch attribute, B2S Pro only): set on the end piece of a chain of attached pivots
+    ' (2, 3, 4 or more joints). Its leading point (the green reference point) travels in a straight line
+    ' from its home position to the target (PivotPunchX/Y, this image's fractions) while the chain's
+    ' first pivot swings from its Rest/down to its Other/up angle, and back; every joint follows it.
+    Public Property PivotPunch() As Boolean = False
+    Public Property PivotPunchX() As Single = 0.9F
+    Public Property PivotPunchY() As Single = 0.5F
+    Public Property PunchRestAngle() As Single = 0.0F
+    Public Property PunchEndAngle() As Single = 0.0F
+    ' On every piece of a leading chain: the end piece that leads it, and this piece's place (0 = first).
+    Public Property PivotLeadEnd() As B2SPictureBox = Nothing
+    Public Property PivotLeadIndex() As Integer = 0
+    Public ReadOnly PivotLeadChain As New List(Of B2SPictureBox)()
+    ' End piece only: each chain piece's own angle for the current swing of the first pivot.
+    Public Function LeadChainAngles() As Double()
+        If Not PivotPunch OrElse PivotLeadChain.Count < 2 Then Return Nothing
+        Dim root As B2SPictureBox = PivotLeadChain(0)
+        If root.Width <= 0 OrElse root.Height <= 0 Then Return Nothing
+        Dim rootRect As RectangleF = root.RectangleF, endRect As RectangleF = Me.RectangleF
+        If rootRect.Width <= 0 OrElse rootRect.Height <= 0 OrElse endRect.Width <= 0 OrElse endRect.Height <= 0 Then Return Nothing
+        Dim span As Double = root.PunchEndAngle - root.PunchRestAngle
+        Dim progress As Double = If(Math.Abs(span) < 0.001R, 0.0R, (root.RotationAngle - root.PunchRestAngle) / span)
+        progress = Math.Max(0.0R, Math.Min(1.0R, progress))
+        Dim n As Integer = PivotLeadChain.Count
+        ' Authored coordinates (before the screen scaling), as the pivots turn.
+        Dim scaleX As Double = rootRect.Width / root.Width, scaleY As Double = rootRect.Height / root.Height
+        Dim hingeX(n) As Double, hingeY(n) As Double
+        For i As Integer = 0 To n - 1
+            Dim r As RectangleF = PivotLeadChain(i).RectangleF
+            hingeX(i) = r.Left + r.Width * PivotLeadChain(i).RotationPivotX
+            hingeY(i) = r.Top + r.Height * PivotLeadChain(i).RotationPivotY
+        Next
+        hingeX(n) = endRect.Left + endRect.Width * RotationTipX : hingeY(n) = endRect.Top + endRect.Height * RotationTipY
+        Dim linkX(n - 1) As Double, linkY(n - 1) As Double, rest(n - 1) As Double, own(n - 1) As Double
+        For i As Integer = 0 To n - 1
+            linkX(i) = (hingeX(i + 1) - hingeX(i)) / scaleX : linkY(i) = (hingeY(i + 1) - hingeY(i)) / scaleY
+            rest(i) = PivotLeadChain(i).PunchRestAngle
+        Next
+        Dim targetX As Double = (endRect.Left + endRect.Width * PivotPunchX - hingeX(0)) / scaleX
+        Dim targetY As Double = (endRect.Top + endRect.Height * PivotPunchY - hingeY(0)) / scaleY
+        If Not PivotPunchMath.SolveChain(linkX, linkY, rest, targetX, targetY, progress, own) Then Return Nothing
+        Return own
+    End Function
+    ' Attached to (joint), B2S Pro only (PivotAttachTo attribute): the pivot this one rides on.
+    ' Empty name = not attached; every other pivot behaves exactly as before.
+    Public Property PivotAttachName() As String = String.Empty
+    Public Property PivotAttachParent() As B2SPictureBox = Nothing
+    Public ReadOnly PivotAttachChildren As New List(Of B2SPictureBox)()
+    Private lastAttachedRedraw As Rectangle = Rectangle.Empty
+
+    ' How far the parent's swing has moved this pivot's joint point, in screen pixels.
+    ' The parent turns in authored coordinates before the screen scaling, as it is drawn.
+    Public Function AttachedHingeShift() As PointF
+        Dim parent As B2SPictureBox = PivotAttachParent
+        If parent Is Nothing OrElse parent.Width <= 0 OrElse parent.Height <= 0 Then Return PointF.Empty
+        Dim pr As RectangleF = parent.RectangleF
+        Dim cr As RectangleF = Me.RectangleF
+        If pr.Width <= 0 OrElse pr.Height <= 0 Then Return PointF.Empty
+        Dim scaleX As Double = pr.Width / parent.Width, scaleY As Double = pr.Height / parent.Height
+        Dim parentShift As PointF = parent.AttachedHingeShift()
+        Dim parentHingeX As Double = pr.Left + pr.Width * parent.RotationPivotX
+        Dim parentHingeY As Double = pr.Top + pr.Height * parent.RotationPivotY
+        Dim hingeX As Double = cr.Left + cr.Width * RotationPivotX
+        Dim hingeY As Double = cr.Top + cr.Height * RotationPivotY
+        Dim dx As Double = (hingeX - parentHingeX) / scaleX, dy As Double = (hingeY - parentHingeY) / scaleY
+        Dim radians As Double = parent.VisualRotationAngle * Math.PI / 180.0R
+        Dim cosine As Double = Math.Cos(radians), sine As Double = Math.Sin(radians)
+        Dim movedX As Double = parentHingeX + parentShift.X + (dx * cosine - dy * sine) * scaleX
+        Dim movedY As Double = parentHingeY + parentShift.Y + (dx * sine + dy * cosine) * scaleY
+        Return New PointF(CSng(movedX - hingeX), CSng(movedY - hingeY))
+    End Function
     Public ReadOnly Property MotionPathSourceRollAngle() As Single
         Get
             Return If(MotionPathRollEnabled, _motionPathSourceRollAngle, 0.0F)
@@ -659,12 +745,27 @@ Public Class B2SPictureBox
                                                       Me.RectangleF.Height / Me.Height)
                 radius = CSng(Math.Sqrt(authoredX * authoredX + authoredY * authoredY)) * largestScale + 8.0F
             End If
+            If PivotAttachParent IsNot Nothing Then
+                ' Attached: the joint moves with the parent, so redraw around where it is now.
+                Dim shift As PointF = AttachedHingeShift()
+                pivotX += shift.X : pivotY += shift.Y
+            End If
             Dim redrawBounds As Rectangle = Rectangle.Ceiling(New RectangleF(pivotX - radius, pivotY - radius, radius * 2.0F, radius * 2.0F))
+            If PivotAttachParent IsNot Nothing Then
+                ' ...and where it was last time, so the old pose is cleared.
+                Dim current As Rectangle = redrawBounds
+                If Not lastAttachedRedraw.IsEmpty Then redrawBounds = Rectangle.Union(redrawBounds, lastAttachedRedraw)
+                lastAttachedRedraw = current
+            End If
             Me.Parent.Invalidate(redrawBounds)
             ' Pivot strokes are brief and expose transparent pixels outside the
             ' source rectangle. Finish this local composite before the next
             ' timer angle so intermediate frames cannot retain a clipped edge.
             Me.Parent.Update()
+            ' Pivots attached to this one move with it.
+            For Each child As B2SPictureBox In PivotAttachChildren
+                child.InvalidateNativeRotation()
+            Next
         Else
             Me.Parent.Invalidate(Rectangle.Round(Me.RectangleF))
         End If
@@ -895,9 +996,19 @@ Public Class B2SPictureBox
         If physicsResponseState = 4 Then
             Dim duration As Double = Math.Max(10, Math.Min(5000, PivotPhysicsKnockdownDuration))
             Dim progress As Single = CSng(Math.Min(1.0R, physicsResponseElapsed / duration))
-            Dim eased As Single = progress * progress * (3.0F - 2.0F * progress)
+            Dim eased As Single = If(PivotPhysicsBounceForward > 0.0F, progress * progress, progress * progress * (3.0F - 2.0F * progress))
             RotationAngle = physicsResponseStartAngle + (physicsResponseRestAngle - physicsResponseStartAngle) * eased
             If progress >= 1.0F Then
+                RotationAngle = physicsResponseRestAngle
+                physicsResponseElapsed = 0.0R
+                physicsResponseState = If(PivotPhysicsBounce > 0.0F OrElse PivotPhysicsBounceForward > 0.0F, 5, 0)
+            End If
+            physicsPivotNeedsRedraw = True
+            Return
+        End If
+        If physicsResponseState = 5 Then
+            RotationAngle = physicsResponseRestAngle + PivotPunchMath.ReturnBounceOffset(physicsResponseElapsed, PivotPhysicsKnockdownAngle, physicsResponseRestAngle, PivotPhysicsBounce, PivotPhysicsBounceForward, PivotPhysicsBounceTime)
+            If physicsResponseElapsed >= PivotPunchMath.ReturnBounceTime(PivotPhysicsBounce, PivotPhysicsBounceForward, PivotPhysicsBounceTime) Then
                 RotationAngle = physicsResponseRestAngle
                 physicsResponseElapsed = 0.0R
                 physicsResponseState = 0

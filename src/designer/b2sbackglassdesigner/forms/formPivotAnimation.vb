@@ -19,6 +19,20 @@ Public Class formPivotAnimation
     Private ReadOnly downTrigger As New TextBox()
     Private ReadOnly upTrigger As New TextBox()
     Private ReadOnly reverseBox As New CheckBox With {.Text = "Reverse trigger: rest while ON, move up while OFF", .AutoSize = True}
+    Private ReadOnly startUpBox As New CheckBox With {.Text = "Start in up position: move down while ON", .AutoSize = True}
+    ' Attached to (joint): this pivot rides on another pivot, like a forearm on an upper arm.
+    Private ReadOnly attachTarget As New ComboBox()
+    Private ReadOnly attachCandidates As New List(Of Illumination.BulbInfo)()
+    ' Leads: the end piece's green reference point moves in a straight line to a target point.
+    Private ReadOnly punchBox As New CheckBox With {.Text = "Leads: this point moves straight to a target", .AutoSize = False, .Width = 310, .Height = 30, .ForeColor = Color.White}
+    Private ReadOnly placePunch As New Button With {.Text = "Place Target", .Width = 310, .Height = 31}
+    Private punchPlaced As Boolean
+    ' Test Lead: plays the whole chain (every attached piece) going to the target and back home.
+    Private ReadOnly testLead As New Button With {.Text = "Test Lead", .Width = 310, .Height = 31}
+    Private ReadOnly leadTimer As New Timer With {.Interval = 15}
+    Private ReadOnly leadClock As New Stopwatch()
+    Private leadRunning As Boolean
+    Private leadDuration As Double
     ' Positions: a disc that turns forward to one of N positions, one trigger ID per position.
     Private ReadOnly positionCount As New NumericUpDown()
     Private ReadOnly positionStart As New NumericUpDown()
@@ -76,6 +90,16 @@ Public Class formPivotAnimation
     Private spinVelocity As Single
     Private spinLastClockMs As Double
     Private spinTimeMs As Double
+    ' Impact response of a physics-impact pivot: the same saved settings as the Physics Editor's Impact response.
+    Private ReadOnly impactResponse As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Dock = DockStyle.Fill}
+    Private ReadOnly knockdownAngle As New NumericUpDown()
+    Private ReadOnly knockdownTime As New NumericUpDown()
+    Private ReadOnly resetDelay As New NumericUpDown()
+    Private ReadOnly bounceBox As New CheckBox With {.Text = "Bounce when it returns", .ForeColor = Color.White, .AutoSize = False, .Width = 310, .Height = 26}
+    Private ReadOnly bounceHeight As New NumericUpDown()
+    Private ReadOnly bounceForward As New NumericUpDown()
+    Private ReadOnly bounceTime As New NumericUpDown()
+    Private spinBody As PhysicsPreview.B2SPictureBox
 
     Public Sub New(ByVal source As Illumination.BulbInfo, ByVal backglassImage As Image,
                    Optional ByVal snippets As IEnumerable(Of Illumination.BulbInfo) = Nothing)
@@ -85,6 +109,7 @@ Public Class formPivotAnimation
                 If candidate IsNot source AndAlso candidate.IsImageSnippit AndAlso candidate.Image IsNot Nothing AndAlso
                    candidate.SnippitInfo.PivotAnimationEnabled AndAlso Not String.IsNullOrWhiteSpace(candidate.Name) Then
                     strikeCandidates.Add(candidate)
+                    attachCandidates.Add(candidate)
                 End If
             Next
         End If
@@ -124,6 +149,25 @@ Public Class formPivotAnimation
         fields.Controls.Add(physicsOnlyBox)
         fields.Controls.Add(New Label With {.Text = "Physics impact only: place one hinge point. Ball contact controls the direction and speed.",
                                              .ForeColor = Color.White, .Width = 310, .Height = 42})
+        impactResponse.Items.AddRange(New Object() {"Free spin", "Knock down and stay down", "Knock down then reset"})
+        impactResponse.SelectedIndex = Math.Max(0, Math.Min(2, source.SnippitInfo.PivotPhysicsResponseMode))
+        fields.Controls.Add(FieldRow("Impact response", impactResponse))
+        SetupNumber(knockdownAngle, -360D, 360D, CDec(Math.Max(-360.0F, Math.Min(360.0F, source.SnippitInfo.PivotPhysicsKnockdownAngle))), 1)
+        fields.Controls.Add(FieldRow("Knockdown angle", knockdownAngle))
+        SetupNumber(knockdownTime, 10D, 5000D, CDec(Math.Max(10, Math.Min(5000, source.SnippitInfo.PivotPhysicsKnockdownDuration))), 0)
+        fields.Controls.Add(FieldRow("Knockdown time (ms)", knockdownTime))
+        SetupNumber(resetDelay, 0D, 30000D, CDec(Math.Max(0, Math.Min(30000, source.SnippitInfo.PivotPhysicsResetDelay))), 0)
+        fields.Controls.Add(FieldRow("Reset delay (ms)", resetDelay))
+        bounceBox.Checked = source.SnippitInfo.PivotPhysicsBounce > 0.0F OrElse source.SnippitInfo.PivotPhysicsBounceForward > 0.0F
+        fields.Controls.Add(bounceBox)
+        SetupNumber(bounceForward, 0D, 90D, CDec(Math.Max(0.0F, Math.Min(90.0F, source.SnippitInfo.PivotPhysicsBounceForward))), 1)
+        fields.Controls.Add(FieldRow("Forward past start (deg)", bounceForward))
+        SetupNumber(bounceHeight, 0D, 90D, CDec(If(bounceBox.Checked, Math.Max(0.0F, Math.Min(90.0F, source.SnippitInfo.PivotPhysicsBounce)), 5.0F)), 1)
+        fields.Controls.Add(FieldRow("Back bounce (deg)", bounceHeight))
+        SetupNumber(bounceTime, 20D, 2000D, CDec(Math.Max(20, Math.Min(2000, source.SnippitInfo.PivotPhysicsBounceTime))), 0)
+        fields.Controls.Add(FieldRow("Bounce time (ms)", bounceTime))
+        AddHandler bounceBox.CheckedChanged, Sub() UpdatePhysicsOnlyState()
+        AddHandler impactResponse.SelectedIndexChanged, Sub() UpdatePhysicsOnlyState()
         weightBox.ForeColor = Color.White : weightBox.AutoSize = False : weightBox.Width = 310 : weightBox.Height = 30
         weightBox.Checked = source.SnippitInfo.PivotWeightEnabled
         fields.Controls.Add(weightBox)
@@ -181,6 +225,10 @@ Public Class formPivotAnimation
         reverseBox.ForeColor = Color.White : reverseBox.AutoSize = False : reverseBox.Width = 310 : reverseBox.Height = 30
         reverseBox.Checked = source.SnippitInfo.PivotTriggerReverse
         fields.Controls.Add(reverseBox)
+        startUpBox.ForeColor = Color.White : startUpBox.AutoSize = False : startUpBox.Width = 310 : startUpBox.Height = 30
+        startUpBox.Checked = source.SnippitInfo.PivotStartUp
+        fields.Controls.Add(startUpBox)
+        AddHandler automaticBox.CheckedChanged, Sub() UpdateStartUpEnabled()
         fields.Controls.Add(FieldRow("Down command", downTrigger))
         fields.Controls.Add(FieldRow("Up command", upTrigger))
         fields.Controls.Add(SectionHeader("POSITIONS (TURNING DISC)"))
@@ -209,6 +257,42 @@ Public Class formPivotAnimation
         AddHandler upAngle.ValueChanged, Sub() UpdatePositionState()
         AddHandler triggerID.ValueChanged, Sub() UpdatePositionState()
         AddHandler previewNextPosition.Click, AddressOf PreviewNextPositionClicked
+        fields.Controls.Add(SectionHeader("ATTACHED TO (JOINT)"))
+        attachTarget.DropDownStyle = ComboBoxStyle.DropDownList
+        attachTarget.Items.Add("(not attached)")
+        For Each candidate As Illumination.BulbInfo In attachCandidates
+            attachTarget.Items.Add(candidate.Name)
+        Next
+        Dim savedAttach As Integer = If(String.IsNullOrWhiteSpace(source.SnippitInfo.PivotAttachTo), -1,
+                                        attachTarget.FindStringExact(source.SnippitInfo.PivotAttachTo.Trim()))
+        attachTarget.SelectedIndex = If(savedAttach > 0, savedAttach, 0)
+        fields.Controls.Add(FieldRow("Attached to", attachTarget))
+        fields.Controls.Add(New Label With {.Text = "Pick the pivot this one rides on, like a forearm on an upper arm. Put this pivot's point on the joint (the elbow). It follows the other pivot's swing and turns by its own angles on top.",
+                                             .ForeColor = Color.White, .Width = 310, .Height = 84})
+        punchBox.Checked = source.SnippitInfo.PivotPunch AndAlso Not String.IsNullOrWhiteSpace(source.SnippitInfo.PivotAttachTo)
+        punchPlaced = punchBox.Checked
+        canvas.PunchPoint = New PointF(source.SnippitInfo.PivotPunchX, source.SnippitInfo.PivotPunchY)
+        fields.Controls.Add(punchBox)
+        fields.Controls.Add(placePunch)
+        fields.Controls.Add(testLead)
+        fields.Controls.Add(New Label With {.Text = "Leads, on the end piece of a chain (2, 3, 4 or more pieces, each attached to the one before): put the green reference point on the leading point (a fist, a foot), " &
+                                                     "then click Place Target and click where it should go. When the first piece's trigger turns on, the point travels straight to the target in the first piece's swing time and back home when it turns off; every joint bends to follow. " &
+                                                     "Only the first piece's Other/up limit is used (for its timing). Test Lead plays it here.",
+                                             .ForeColor = Color.White, .Width = 310, .Height = 168})
+        AddHandler attachTarget.SelectedIndexChanged, Sub() UpdatePunchState()
+        AddHandler punchBox.CheckedChanged, Sub() UpdatePunchState()
+        AddHandler placePunch.Click, Sub()
+                                         StopLeadTest()
+                                         canvas.PlacingPunch = Not canvas.PlacingPunch
+                                         placePunch.Text = If(canvas.PlacingPunch, "Click where the point should go", "Place Target")
+                                     End Sub
+        AddHandler canvas.PunchPlaced, Sub()
+                                           punchPlaced = True
+                                           placePunch.Text = "Place Target"
+                                       End Sub
+        AddHandler testLead.Click, AddressOf ToggleLeadTest
+        AddHandler leadTimer.Tick, AddressOf LeadTestTick
+        UpdatePunchState()
         fields.Controls.Add(SectionHeader("STRIKE A PHYSICS PIVOT"))
         strikeBox.ForeColor = Color.White : strikeBox.AutoSize = False : strikeBox.Width = 310 : strikeBox.Height = 26
         fields.Controls.Add(strikeBox)
@@ -310,6 +394,7 @@ Public Class formPivotAnimation
         downAngle.Enabled = Not physicsOnlyBox.Checked AndAlso (Not active OrElse arc)
         upAngle.Enabled = Not physicsOnlyBox.Checked AndAlso (Not active OrElse arc)
         reverseBox.Enabled = Not physicsOnlyBox.Checked AndAlso ReverseTriggerAllowed() AndAlso Not active
+        UpdateStartUpEnabled()
     End Sub
 
     Private Sub PreviewNextPositionClicked(ByVal sender As Object, ByVal e As EventArgs)
@@ -548,11 +633,20 @@ Public Class formPivotAnimation
         downTrigger.Enabled = Not physicsOnly AndAlso triggerType.SelectedIndex = 0
         upTrigger.Enabled = downTrigger.Enabled
         reverseBox.Enabled = Not physicsOnly AndAlso ReverseTriggerAllowed()
+        UpdateStartUpEnabled()
         automaticPreview.Visible = Not physicsOnly AndAlso automaticBox.Checked
         weightBox.Enabled = physicsOnly
         weightStrength.Enabled = physicsOnly AndAlso weightBox.Checked
         placeWeight.Enabled = physicsOnly AndAlso weightBox.Checked
         testSpin.Enabled = physicsOnly
+        impactResponse.Enabled = physicsOnly
+        knockdownAngle.Enabled = physicsOnly AndAlso impactResponse.SelectedIndex > 0
+        knockdownTime.Enabled = knockdownAngle.Enabled
+        resetDelay.Enabled = physicsOnly AndAlso impactResponse.SelectedIndex = 2
+        bounceBox.Enabled = resetDelay.Enabled
+        bounceHeight.Enabled = resetDelay.Enabled AndAlso bounceBox.Checked
+        bounceForward.Enabled = bounceHeight.Enabled
+        bounceTime.Enabled = bounceHeight.Enabled
         canvas.ShowWeight = physicsOnly AndAlso weightBox.Checked
         If Not canvas.ShowWeight Then
             canvas.PlacingWeight = False
@@ -578,6 +672,18 @@ Public Class formPivotAnimation
         spinVelocity = 900.0F
         spinTimeMs = 0.0R
         spinLastClockMs = 0.0R
+        spinBody = Nothing
+        If impactResponse.SelectedIndex > 0 Then
+            ' Knock down (and reset): the same response the Server runs when this pivot is hit.
+            spinBody = New PhysicsPreview.B2SPictureBox With {
+                .PivotPhysicsEnabled = True, .RotationAngle = 0.0F,
+                .PivotPhysicsResponseMode = impactResponse.SelectedIndex,
+                .PivotPhysicsKnockdownAngle = CSng(knockdownAngle.Value),
+                .PivotPhysicsKnockdownDuration = CInt(knockdownTime.Value),
+                .PivotPhysicsResetDelay = CInt(resetDelay.Value),
+                .PivotPhysicsBounce = SpinBounce(), .PivotPhysicsBounceForward = SpinForward(), .PivotPhysicsBounceTime = CInt(bounceTime.Value)}
+            spinBody.ApplyPivotPhysicsAngularImpulse(900.0F)
+        End If
         spinRunning = True
         testSpin.Text = "Stop Test Spin"
         SetPreviewAngle(0.0F)
@@ -585,11 +691,20 @@ Public Class formPivotAnimation
         spinTimer.Start()
     End Sub
 
+    Private Function SpinBounce() As Single
+        Return If(bounceBox.Checked AndAlso impactResponse.SelectedIndex = 2, CSng(bounceHeight.Value), 0.0F)
+    End Function
+
+    Private Function SpinForward() As Single
+        Return If(bounceBox.Checked AndAlso impactResponse.SelectedIndex = 2, CSng(bounceForward.Value), 0.0F)
+    End Function
+
     Private Sub StopSpinTest()
         If Not spinRunning Then Return
         spinTimer.Stop()
         spinClock.Reset()
         spinRunning = False
+        spinBody = Nothing
         testSpin.Text = "Test Spin"
     End Sub
 
@@ -599,6 +714,18 @@ Public Class formPivotAnimation
         Dim steps As Integer = CInt(Math.Min(100.0R, Math.Floor(nowMs - spinLastClockMs)))
         If steps <= 0 Then Return
         spinLastClockMs += steps
+        If spinBody IsNot Nothing Then
+            For index As Integer = 1 To steps
+                spinTimeMs += 1.0R
+                spinBody.AdvancePhysicsPivot(0.001R)
+            Next
+            spinAngle = spinBody.RotationAngle
+            SetPreviewAngle(spinAngle)
+            Dim settle As Double = 2.0R * CDbl(knockdownTime.Value) + If(impactResponse.SelectedIndex = 2, CDbl(resetDelay.Value), 0.0R) +
+                                   PivotPunchMath.ReturnBounceTime(SpinBounce(), SpinForward(), CInt(bounceTime.Value)) + 200.0R
+            If spinTimeMs > settle Then StopSpinTest()
+            Return
+        End If
         Dim friction As Single = Math.Max(0.0F, snippet.SnippitInfo.PivotPhysicsFriction)
         Dim moving As Boolean = True
         For index As Integer = 1 To steps
@@ -628,6 +755,7 @@ Public Class formPivotAnimation
 
     Private Sub CanvasPointEditStarted(ByVal sender As Object, ByVal e As MouseEventArgs)
         If e.Button <> MouseButtons.Left Then Return
+        StopLeadTest()
         StopSpinTest()
         StopStrikeTest(False)
         StopAutomaticPreview()
@@ -642,6 +770,7 @@ Public Class formPivotAnimation
             Return
         End If
         If Not automaticBox.Checked Then Return
+        StopLeadTest()
         StopStrikeTest(False)
         If downAngle.Value = upAngle.Value Then
             MessageBox.Show(Me, "Choose two different angles to preview the automatic swing.", "Pivot Animation", MessageBoxButtons.OK, MessageBoxIcon.Information)
@@ -656,6 +785,7 @@ Public Class formPivotAnimation
     End Sub
 
     Private Sub StartPositionPreview(ByVal targetAngle As Single, ByVal isUp As Boolean)
+        StopLeadTest()
         StopSpinTest()
         If strikeRunning Then
             StopStrikeTest(False)
@@ -734,6 +864,8 @@ Public Class formPivotAnimation
     End Sub
 
     Protected Overrides Sub OnFormClosed(ByVal e As FormClosedEventArgs)
+        StopLeadTest()
+        leadTimer.Dispose()
         StopSpinTest()
         spinTimer.Dispose()
         StopStrikeTest(True)
@@ -796,9 +928,36 @@ Public Class formPivotAnimation
             End If
             strikeName = target.Name.Trim()
         End If
+        Dim attachName As String = String.Empty
+        If enabledBox.Checked AndAlso attachTarget.SelectedIndex > 0 AndAlso attachTarget.SelectedIndex - 1 < attachCandidates.Count Then
+            Dim parent As Illumination.BulbInfo = attachCandidates(attachTarget.SelectedIndex - 1)
+            ' Walk up the chain: an arm may not end up attached to itself.
+            Dim walker As Illumination.BulbInfo = parent
+            Dim steps As Integer = 0
+            While walker IsNot Nothing AndAlso steps < 32
+                If walker Is snippet OrElse String.Equals(walker.Name.Trim(), snippet.Name.Trim(), StringComparison.OrdinalIgnoreCase) Then
+                    MessageBox.Show(Me, parent.Name & " is already attached to this pivot. Two pivots can't be attached to each other.", "Pivot Animation", MessageBoxButtons.OK, MessageBoxIcon.Information) : DialogResult = DialogResult.None : Return
+                End If
+                Dim nextName As String = walker.SnippitInfo.PivotAttachTo
+                If Not String.IsNullOrWhiteSpace(nextName) AndAlso String.Equals(nextName.Trim(), snippet.Name.Trim(), StringComparison.OrdinalIgnoreCase) Then
+                    MessageBox.Show(Me, parent.Name & " is already attached to this pivot. Two pivots can't be attached to each other.", "Pivot Animation", MessageBoxButtons.OK, MessageBoxIcon.Information) : DialogResult = DialogResult.None : Return
+                End If
+                walker = If(String.IsNullOrWhiteSpace(nextName), Nothing,
+                            attachCandidates.FirstOrDefault(Function(c) String.Equals(c.Name.Trim(), nextName.Trim(), StringComparison.OrdinalIgnoreCase)))
+                steps += 1
+            End While
+            attachName = parent.Name.Trim()
+        End If
+        Dim punch As Boolean = punchBox.Checked AndAlso attachName.Length > 0
+        If punch AndAlso Not punchPlaced Then
+            MessageBox.Show(Me, "Click Place Target, then click where the point should go.", "Pivot Animation", MessageBoxButtons.OK, MessageBoxIcon.Information) : DialogResult = DialogResult.None : Return
+        End If
         ' An arc keeps both arm angles exactly as set.
         If Not physicsOnlyBox.Checked AndAlso Not automaticBox.Checked AndAlso Not ArcActive() Then upAngle.Value = CDec(DirectedUpAngle())
         With snippet.SnippitInfo
+            .PivotAttachTo = attachName
+            .PivotPunch = punch
+            If punch Then .PivotPunchX = canvas.PunchPoint.X : .PivotPunchY = canvas.PunchPoint.Y
             .PivotStrikeTarget = strikeName
             .PivotStrikeStrength = CSng(strikeStrength.Value)
             .PivotStrikeContact = strikeContactBox.Checked
@@ -811,10 +970,18 @@ Public Class formPivotAnimation
             .PivotWeightEnabled = physicsOnlyBox.Checked AndAlso weightBox.Checked
             .PivotWeightX = canvas.WeightPoint.X : .PivotWeightY = canvas.WeightPoint.Y
             .PivotWeightStrength = CSng(weightStrength.Value)
+            .PivotPhysicsResponseMode = Math.Max(0, impactResponse.SelectedIndex)
+            .PivotPhysicsKnockdownAngle = CSng(knockdownAngle.Value)
+            .PivotPhysicsKnockdownDuration = CInt(knockdownTime.Value)
+            .PivotPhysicsResetDelay = CInt(resetDelay.Value)
+            .PivotPhysicsBounce = If(bounceBox.Checked, CSng(bounceHeight.Value), 0.0F)
+            .PivotPhysicsBounceForward = If(bounceBox.Checked, CSng(bounceForward.Value), 0.0F)
+            .PivotPhysicsBounceTime = CInt(bounceTime.Value)
             .PivotRandomStrength = CSng(randomStrength.Value)
             .PivotTriggerType = triggerType.SelectedIndex : .PivotTriggerID = CInt(triggerID.Value)
             .PivotDownTrigger = downTrigger.Text.Trim() : .PivotUpTrigger = upTrigger.Text.Trim()
             .PivotTriggerReverse = reverseBox.Checked AndAlso Not physicsOnlyBox.Checked AndAlso ReverseTriggerAllowed() AndAlso Not PositionsActive()
+            .PivotStartUp = startUpBox.Checked AndAlso StartUpAllowed()
             .PivotPositionCount = If(PositionsActive(), CInt(positionCount.Value), 0)
             .PivotPositionStart = CInt(Math.Max(1D, Math.Min(positionCount.Value, positionStart.Value)))
             .PivotPositionDirection = If(positionDirection.SelectedIndex = 1, -1, 1)
@@ -845,8 +1012,248 @@ Public Class formPivotAnimation
         Return index = 1 OrElse index = 2 OrElse index = 3 OrElse index = 5
     End Function
 
+    ' Start in up position: same on/off triggers as Reverse; not for automatic swing,
+    ' physics-only or position pivots (they have their own resting pose).
+    Private Function StartUpAllowed() As Boolean
+        Return Not physicsOnlyBox.Checked AndAlso Not automaticBox.Checked AndAlso ReverseTriggerAllowed() AndAlso Not PositionsActive()
+    End Function
+
+    Private Sub UpdateStartUpEnabled()
+        startUpBox.Enabled = StartUpAllowed()
+    End Sub
+
+    ' Leads is only for a pivot that is attached to another one (the end piece of a chain).
+    Private Sub UpdatePunchState()
+        StopLeadTest()
+        Dim attached As Boolean = attachTarget.SelectedIndex > 0
+        punchBox.Enabled = attached
+        placePunch.Enabled = attached AndAlso punchBox.Checked
+        testLead.Enabled = attached AndAlso punchBox.Checked
+        canvas.ShowPunch = attached AndAlso punchBox.Checked
+        If Not canvas.ShowPunch Then
+            canvas.PlacingPunch = False
+            placePunch.Text = "Place Target"
+        End If
+        ShowChainAsDrawn()
+    End Sub
+
+    ' The pieces this one is attached to, first pivot first (this snippet not included).
+    Private Function LeadChainParents() As List(Of Illumination.BulbInfo)
+        Dim parents As New List(Of Illumination.BulbInfo)()
+        If attachTarget.SelectedIndex <= 0 OrElse attachTarget.SelectedIndex - 1 >= attachCandidates.Count Then Return parents
+        Dim walker As Illumination.BulbInfo = attachCandidates(attachTarget.SelectedIndex - 1)
+        While walker IsNot Nothing AndAlso walker IsNot snippet AndAlso parents.Count < 31 AndAlso Not parents.Contains(walker)
+            parents.Insert(0, walker)
+            Dim nextName As String = walker.SnippitInfo.PivotAttachTo
+            walker = If(String.IsNullOrWhiteSpace(nextName), Nothing,
+                        attachCandidates.FirstOrDefault(Function(c) String.Equals(c.Name.Trim(), nextName.Trim(), StringComparison.OrdinalIgnoreCase)))
+        End While
+        Return parents
+    End Function
+
+    Private Shared Function PieceBounds(ByVal piece As Illumination.BulbInfo) As RectangleF
+        Return New RectangleF(piece.Location.X, piece.Location.Y, Math.Max(1, piece.Size.Width), Math.Max(1, piece.Size.Height))
+    End Function
+
+    ' With Leads on, the other pieces of the chain are shown where they are drawn.
+    Private Sub ShowChainAsDrawn()
+        canvas.ChainParts.Clear()
+        canvas.EditShift = PointF.Empty
+        If canvas.ShowPunch Then
+            For Each piece As Illumination.BulbInfo In LeadChainParents()
+                canvas.ChainParts.Add(New PivotCanvas.ChainPart With {.Image = piece.Image, .Bounds = PieceBounds(piece),
+                                      .Pivot = New PointF(piece.SnippitInfo.PivotX, piece.SnippitInfo.PivotY)})
+            Next
+        End If
+        canvas.Invalidate()
+    End Sub
+
+    ' Test Lead with a contact strike (Strikes a physics pivot + Contact): the same strike the Server runs,
+    ' with this end piece where the chain draws it, and the target's own Impact response.
+    Private leadStrikeBody As PhysicsPreview.B2SPictureBox
+    Private leadStrikeDriverShape As PhysicsPreview.B2SData.PivotStrikeShape
+    Private leadStrikeTargetShape As PhysicsPreview.B2SData.PivotStrikeShape
+    Private leadStrikeTargetBounds As RectangleF
+    Private leadStrikeTimeMs As Double
+    Private leadStrikeSettle As Double
+    Private leadPoseAngle As Single
+    Private leadPoseShift As PointF
+
+    ' Poses the whole chain for the first pivot's swing progress 0..1 (PivotPunchMath, as the Server).
+    Private Function ShowLeadPose(ByVal progress As Double) As Boolean
+        Dim parents As List(Of Illumination.BulbInfo) = LeadChainParents()
+        If parents.Count = 0 Then Return False
+        Dim n As Integer = parents.Count + 1
+        Dim hingeX(n) As Double, hingeY(n) As Double
+        For i As Integer = 0 To n - 2
+            Dim r As RectangleF = PieceBounds(parents(i))
+            hingeX(i) = r.X + r.Width * parents(i).SnippitInfo.PivotX : hingeY(i) = r.Y + r.Height * parents(i).SnippitInfo.PivotY
+        Next
+        Dim own As RectangleF = canvas.SnippetBounds
+        hingeX(n - 1) = own.X + own.Width * canvas.Pivot.X : hingeY(n - 1) = own.Y + own.Height * canvas.Pivot.Y
+        hingeX(n) = own.X + own.Width * canvas.Tip.X : hingeY(n) = own.Y + own.Height * canvas.Tip.Y
+        Dim linkX(n - 1) As Double, linkY(n - 1) As Double, rest(n - 1) As Double, angles(n - 1) As Double
+        For i As Integer = 0 To n - 1
+            linkX(i) = hingeX(i + 1) - hingeX(i) : linkY(i) = hingeY(i + 1) - hingeY(i)
+            rest(i) = If(i < n - 1, parents(i).SnippitInfo.PivotDownAngle, CSng(downAngle.Value))
+        Next
+        Dim targetX As Double = own.X + own.Width * canvas.PunchPoint.X - hingeX(0)
+        Dim targetY As Double = own.Y + own.Height * canvas.PunchPoint.Y - hingeY(0)
+        If Not PivotPunchMath.SolveChain(linkX, linkY, rest, targetX, targetY, progress, angles) Then Return False
+        canvas.ChainParts.Clear()
+        Dim absolute As Double = 0.0R, jointX As Double = hingeX(0), jointY As Double = hingeY(0)
+        For i As Integer = 0 To n - 1
+            absolute += angles(i)
+            Dim shift As New PointF(CSng(jointX - hingeX(i)), CSng(jointY - hingeY(i)))
+            If i < n - 1 Then
+                canvas.ChainParts.Add(New PivotCanvas.ChainPart With {.Image = parents(i).Image, .Bounds = PieceBounds(parents(i)),
+                                      .Pivot = New PointF(parents(i).SnippitInfo.PivotX, parents(i).SnippitInfo.PivotY),
+                                      .Angle = CSng(absolute), .Shift = shift})
+                Dim radians As Double = absolute * Math.PI / 180.0R
+                Dim dx As Double = hingeX(i + 1) - hingeX(i), dy As Double = hingeY(i + 1) - hingeY(i)
+                jointX += dx * Math.Cos(radians) - dy * Math.Sin(radians)
+                jointY += dx * Math.Sin(radians) + dy * Math.Cos(radians)
+            Else
+                canvas.EditShift = shift
+                leadPoseShift = shift
+                leadPoseAngle = CSng(absolute)
+                SetPreviewAngle(CSng(absolute))
+            End If
+        Next
+        canvas.Invalidate()
+        Return True
+    End Function
+
+    Private Sub ToggleLeadTest(ByVal sender As Object, ByVal e As EventArgs)
+        If leadRunning Then
+            StopLeadTest()
+            Return
+        End If
+        Dim parents As List(Of Illumination.BulbInfo) = LeadChainParents()
+        If parents.Count = 0 Then Return
+        If Not punchPlaced Then
+            MessageBox.Show(Me, "Click Place Target, then click where the point should go.", "Pivot Animation", MessageBoxButtons.OK, MessageBoxIcon.Information) : Return
+        End If
+        Dim first As Illumination.BulbInfo = parents(0)
+        If Math.Abs(first.SnippitInfo.PivotUpAngle - first.SnippitInfo.PivotDownAngle) < 0.001F Then
+            MessageBox.Show(Me, first.Name & " is the first piece of the chain. Give it different Rest/down and Other/up angles: its swing time sets how fast the point moves.",
+                            "Pivot Animation", MessageBoxButtons.OK, MessageBoxIcon.Information) : Return
+        End If
+        StopSpinTest()
+        StopStrikeTest(False)
+        StopAutomaticPreview()
+        canvas.PlacingPunch = False
+        placePunch.Text = "Place Target"
+        If Not ShowLeadPose(0.0R) Then
+            MessageBox.Show(Me, "Each piece needs its pivot point away from the next piece's pivot point (and the green point away from this piece's pivot point).",
+                            "Pivot Animation", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            ShowChainAsDrawn() : Return
+        End If
+        leadDuration = Math.Max(10, first.SnippitInfo.PivotDuration)
+        StartLeadStrike()
+        leadRunning = True
+        testLead.Text = "Stop Test Lead"
+        leadClock.Restart()
+        leadTimer.Start()
+    End Sub
+
+    ' The contact strike of this end piece, when "Strikes a physics pivot" and "Contact" are ticked.
+    Private Sub StartLeadStrike()
+        leadStrikeBody = Nothing
+        leadStrikeTimeMs = 0.0R
+        leadStrikeSettle = 0.0R
+        canvas.StrikeAngle = 0.0F
+        Dim target As Illumination.BulbInfo = If(strikeBox.Checked AndAlso strikeBox.Enabled AndAlso strikeContactBox.Checked, SelectedStrikeTarget(), Nothing)
+        If target Is Nothing Then Return
+        If Not target.SnippitInfo.PivotPhysicsEnabled Then
+            MessageBox.Show(Me, target.Name & " needs Physics turned on to be struck. The arm runs without the strike.",
+                            "Test Lead", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        leadStrikeDriverShape = BuildStrikeShape(snippet.Image, snippet.Size, canvas.Pivot)
+        leadStrikeTargetShape = BuildStrikeShape(target.Image, target.Size, New PointF(target.SnippitInfo.PivotX, target.SnippitInfo.PivotY))
+        If leadStrikeDriverShape Is Nothing OrElse leadStrikeTargetShape Is Nothing Then Return
+        leadStrikeTargetBounds = New RectangleF(target.Location.X, target.Location.Y, Math.Max(1, target.Size.Width), Math.Max(1, target.Size.Height))
+        Dim info As Illumination.SnippitInfo = target.SnippitInfo
+        leadStrikeBody = New PhysicsPreview.B2SPictureBox With {
+            .PivotPhysicsEnabled = True, .RotationAngle = 0.0F,
+            .PivotPhysicsFriction = info.PivotPhysicsFriction,
+            .PivotPhysicsResponseMode = info.PivotPhysicsResponseMode,
+            .PivotPhysicsKnockdownAngle = info.PivotPhysicsKnockdownAngle,
+            .PivotPhysicsKnockdownDuration = info.PivotPhysicsKnockdownDuration,
+            .PivotPhysicsResetDelay = info.PivotPhysicsResetDelay,
+            .PivotPhysicsBounce = info.PivotPhysicsBounce,
+            .PivotPhysicsBounceForward = info.PivotPhysicsBounceForward,
+            .PivotPhysicsBounceTime = info.PivotPhysicsBounceTime,
+            .PivotWeightEnabled = info.PivotWeightEnabled,
+            .PivotWeightArm = New PointF((info.PivotWeightX - info.PivotX) * leadStrikeTargetBounds.Width, (info.PivotWeightY - info.PivotY) * leadStrikeTargetBounds.Height),
+            .PivotWeightStrength = info.PivotWeightStrength}
+        If info.PivotPhysicsResponseMode > 0 Then
+            leadStrikeSettle = 2.0R * Math.Max(10, Math.Min(5000, info.PivotPhysicsKnockdownDuration)) +
+                               If(info.PivotPhysicsResponseMode = 2, Math.Max(0, Math.Min(30000, info.PivotPhysicsResetDelay)) +
+                               PivotPunchMath.ReturnBounceTime(info.PivotPhysicsBounce, info.PivotPhysicsBounceForward, info.PivotPhysicsBounceTime), 0) + 200.0R
+        End If
+    End Sub
+
+    ' Out to the target in the swing time, a short hold, then back home (smoothstep, as the Server's pivot swing).
+    Private Sub LeadTestTick(ByVal sender As Object, ByVal e As EventArgs)
+        Const hold As Double = 300.0R
+        Dim elapsed As Double = leadClock.Elapsed.TotalMilliseconds
+        Dim armDone As Double = leadDuration * 2.0R + hold
+        Dim progress As Double
+        If elapsed < leadDuration Then
+            progress = PivotPunchMath.SwingProgress(elapsed / leadDuration)
+        ElseIf elapsed < leadDuration + hold Then
+            progress = 1.0R
+        Else
+            progress = PivotPunchMath.SwingProgress(Math.Max(0.0R, 1.0R - (elapsed - leadDuration - hold) / leadDuration))
+        End If
+        Dim previousAngle As Single = leadPoseAngle, previousShift As PointF = leadPoseShift
+        ShowLeadPose(progress)
+        If leadStrikeBody IsNot Nothing Then
+            ' 1 ms steps like the Server: move the target, then resolve the strike with this piece where it is drawn.
+            Dim steps As Integer = CInt(Math.Min(100.0R, Math.Floor(elapsed - leadStrikeTimeMs)))
+            Dim own As RectangleF = canvas.SnippetBounds
+            Dim lastAngle As Single = previousAngle, lastShift As PointF = previousShift
+            For k As Integer = 1 To steps
+                Dim f As Single = CSng(k / steps)
+                Dim angle As Single = previousAngle + (leadPoseAngle - previousAngle) * f
+                Dim shift As New PointF(previousShift.X + (leadPoseShift.X - previousShift.X) * f, previousShift.Y + (leadPoseShift.Y - previousShift.Y) * f)
+                leadStrikeBody.AdvancePhysicsPivot(0.001R)
+                Dim bounds As New RectangleF(own.X + shift.X, own.Y + shift.Y, own.Width, own.Height)
+                Dim delta As Single = PhysicsPreview.B2SData.PivotStrikeAngularDelta(
+                    leadStrikeDriverShape, bounds, angle, (angle - lastAngle) / 0.001F,
+                    leadStrikeTargetShape, leadStrikeTargetBounds, leadStrikeBody.RotationAngle, leadStrikeBody.PhysicsAngularVelocity,
+                    CSng(strikeStrength.Value), (shift.X - lastShift.X) / 0.001F, (shift.Y - lastShift.Y) / 0.001F)
+                If delta <> 0.0F Then leadStrikeBody.ApplyPivotPhysicsAngularImpulse(delta)
+                lastAngle = angle : lastShift = shift
+            Next
+            leadStrikeTimeMs += Math.Max(0, steps)
+            canvas.StrikeAngle = leadStrikeBody.RotationAngle
+            canvas.Invalidate()
+        End If
+        Dim finish As Double = armDone
+        If leadStrikeBody IsNot Nothing Then
+            finish = If(leadStrikeSettle > 0.0R, armDone + leadStrikeSettle,
+                        If(leadStrikeBody.PhysicsAngularVelocity = 0.0F, armDone, armDone + 15000.0R))
+        End If
+        If elapsed >= finish Then StopLeadTest()
+    End Sub
+
+    Private Sub StopLeadTest()
+        If Not leadRunning Then Return
+        leadTimer.Stop()
+        leadClock.Reset()
+        leadRunning = False
+        testLead.Text = "Test Lead"
+        leadStrikeBody = Nothing
+        canvas.StrikeAngle = 0.0F
+        ShowChainAsDrawn()
+        SetPreviewAngle(0.0F)
+    End Sub
     Private Sub TriggerTypeChanged(ByVal sender As Object, ByVal e As EventArgs)
         reverseBox.Enabled = Not physicsOnlyBox.Checked AndAlso ReverseTriggerAllowed()
+        UpdateStartUpEnabled()
         If physicsOnlyBox.Checked Then
             triggerID.Enabled = False : downTrigger.Enabled = False : upTrigger.Enabled = False
             Return
@@ -864,7 +1271,48 @@ Public Class formPivotAnimation
             Hinge
             Tip
             Weight
+            Punch
         End Enum
+        ' Leads: the other pieces of the chain, drawn behind this one (backglass pixels; Shift moves the hinge).
+        Public Class ChainPart
+            Public Image As Image
+            Public Bounds As RectangleF
+            Public Pivot As PointF
+            Public Angle As Single
+            Public Shift As PointF
+        End Class
+        Public ReadOnly ChainParts As New List(Of ChainPart)()
+        ' How far this piece's hinge is moved by the pieces it rides on (backglass pixels).
+        Private editShiftValue As PointF
+        Public Property EditShift As PointF
+            Get
+                Return editShiftValue
+            End Get
+            Set(value As PointF)
+                editShiftValue = value : Invalidate()
+            End Set
+        End Property
+        ' Leads: where the point goes (this image's fractions, as drawn; it does not turn).
+        Private punchValue As New PointF(0.9F, 0.5F)
+        Private showPunchValue As Boolean
+        Public PlacingPunch As Boolean
+        Public Event PunchPlaced As EventHandler
+        Public Property PunchPoint As PointF
+            Get
+                Return punchValue
+            End Get
+            Set(value As PointF)
+                punchValue = value : Invalidate()
+            End Set
+        End Property
+        Public Property ShowPunch As Boolean
+            Get
+                Return showPunchValue
+            End Get
+            Set(value As Boolean)
+                showPunchValue = value : Invalidate()
+            End Set
+        End Property
         ' Counterweight marker of a physics pivot.
         Private weightValue As New PointF(0.5F, 1.0F)
         Private showWeightValue As Boolean
@@ -1043,6 +1491,21 @@ Public Class formPivotAnimation
             Dim hingeDistance As Single = (e.X - hinge.X) * (e.X - hinge.X) + (e.Y - hinge.Y) * (e.Y - hinge.Y)
             Dim referenceDistance As Single = (e.X - reference.X) * (e.X - reference.X) + (e.Y - reference.Y) * (e.Y - reference.Y)
             Dim markerRadiusSquared As Single = 14.0F * 14.0F
+            If showPunchValue Then
+                Dim punchPoint As New PointF(r.X + punchValue.X * r.Width, r.Y + punchValue.Y * r.Height)
+                Dim punchDistance As Single = (e.X - punchPoint.X) * (e.X - punchPoint.X) + (e.Y - punchPoint.Y) * (e.Y - punchPoint.Y)
+                If PlacingPunch OrElse (punchDistance <= markerRadiusSquared AndAlso punchDistance < hingeDistance AndAlso punchDistance < referenceDistance) Then
+                    draggingPoint = PointMode.Punch
+                    If PlacingPunch Then
+                        dragOffset = PointF.Empty
+                        MoveSelectedPoint(e.Location)
+                    Else
+                        dragOffset = New PointF(punchPoint.X - e.X, punchPoint.Y - e.Y)
+                    End If
+                    Capture = True
+                    Return
+                End If
+            End If
             If showWeightValue Then
                 Dim weightPoint As PointF = WeightScreenPoint(r)
                 Dim weightDistance As Single = (e.X - weightPoint.X) * (e.X - weightPoint.X) + (e.Y - weightPoint.Y) * (e.Y - weightPoint.Y)
@@ -1094,11 +1557,16 @@ Public Class formPivotAnimation
             If e.Button <> MouseButtons.Left OrElse Not draggingPoint.HasValue Then Return
             MoveSelectedPoint(e.Location)
             Dim placedWeight As Boolean = draggingPoint.Value = PointMode.Weight AndAlso PlacingWeight
+            Dim placedPunch As Boolean = draggingPoint.Value = PointMode.Punch
             draggingPoint = Nothing
             Capture = False
             If placedWeight Then
                 PlacingWeight = False
                 RaiseEvent WeightPlaced(Me, EventArgs.Empty)
+            End If
+            If placedPunch Then
+                PlacingPunch = False
+                RaiseEvent PunchPlaced(Me, EventArgs.Empty)
             End If
         End Sub
         Private Sub MoveSelectedPoint(ByVal location As Point)
@@ -1112,7 +1580,9 @@ Public Class formPivotAnimation
                 y = Math.Max(0.0F, Math.Min(1.0F, y))
             End If
             Dim point As New PointF(x, y)
-            If draggingPoint.Value = PointMode.Weight Then
+            If draggingPoint.Value = PointMode.Punch Then
+                PunchPoint = point
+            ElseIf draggingPoint.Value = PointMode.Weight Then
                 WeightPoint = point
             ElseIf draggingPoint.Value = PointMode.Hinge Then
                 Pivot = point
@@ -1136,7 +1606,23 @@ Public Class formPivotAnimation
                 e.Graphics.DrawImage(strikeImageValue, sr) : e.Graphics.ResetTransform()
                 Using p As New Pen(Color.Orange, 2) : e.Graphics.DrawEllipse(p, sx - 6, sy - 6, 12, 12) : End Using
             End If
-            e.Graphics.SmoothingMode = SmoothingMode.HighQuality : e.Graphics.TranslateTransform(px, py) : e.Graphics.RotateTransform(angleValue) : e.Graphics.TranslateTransform(-px, -py)
+            Dim editShiftX As Single = 0.0F, editShiftY As Single = 0.0F
+            If BackglassImage IsNot Nothing AndAlso BackglassImage.Width > 0 Then
+                Dim view As RectangleF = BackglassRect()
+                Dim chainScale As Single = view.Width / BackglassImage.Width
+                editShiftX = editShiftValue.X * chainScale : editShiftY = editShiftValue.Y * chainScale
+                For Each part As ChainPart In ChainParts
+                    If part.Image Is Nothing Then Continue For
+                    Dim cr As New RectangleF(view.X + part.Bounds.X * chainScale, view.Y + part.Bounds.Y * chainScale,
+                                             part.Bounds.Width * chainScale, part.Bounds.Height * chainScale)
+                    Dim hx As Single = cr.X + part.Pivot.X * cr.Width, hy As Single = cr.Y + part.Pivot.Y * cr.Height
+                    e.Graphics.SmoothingMode = SmoothingMode.HighQuality
+                    e.Graphics.TranslateTransform(hx + part.Shift.X * chainScale, hy + part.Shift.Y * chainScale)
+                    e.Graphics.RotateTransform(part.Angle) : e.Graphics.TranslateTransform(-hx, -hy)
+                    e.Graphics.DrawImage(part.Image, cr) : e.Graphics.ResetTransform()
+                Next
+            End If
+            e.Graphics.SmoothingMode = SmoothingMode.HighQuality : e.Graphics.TranslateTransform(px + editShiftX, py + editShiftY) : e.Graphics.RotateTransform(angleValue) : e.Graphics.TranslateTransform(-px, -py)
             e.Graphics.DrawImage(SourceImage, r) : e.Graphics.ResetTransform()
             If showWeightValue Then
                 Dim wp As PointF = WeightScreenPoint(r)
@@ -1149,6 +1635,17 @@ Public Class formPivotAnimation
             Using p As New Pen(Color.Cyan, 2) : e.Graphics.DrawEllipse(p, px - 8, py - 8, 16, 16) : e.Graphics.DrawLine(p, px - 12, py, px + 12, py) : e.Graphics.DrawLine(p, px, py - 12, px, py + 12) : End Using
             If Not physicsOnlyValue Then
                 Using p As New Pen(Color.Lime, 2) : e.Graphics.DrawLine(p, px, py, tx, ty) : e.Graphics.DrawEllipse(p, tx - 7, ty - 7, 14, 14) : End Using
+            End If
+            If showPunchValue Then
+                Dim kx As Single = r.X + punchValue.X * r.Width, ky As Single = r.Y + punchValue.Y * r.Height
+                Using p As New Pen(Color.OrangeRed, 2) With {.DashStyle = DashStyle.Dash}
+                    e.Graphics.DrawLine(p, tx, ty, kx, ky)
+                End Using
+                Using p As New Pen(Color.OrangeRed, 3)
+                    e.Graphics.DrawEllipse(p, kx - 9, ky - 9, 18, 18)
+                    e.Graphics.DrawLine(p, kx - 13, ky, kx + 13, ky) : e.Graphics.DrawLine(p, kx, ky - 13, kx, ky + 13)
+                End Using
+                e.Graphics.DrawString("target", Font, Brushes.OrangeRed, kx + 12, ky - 8)
             End If
             If showArmsValue AndAlso Not physicsOnlyValue Then
                 Dim dx As Double = tx - px, dy As Double = ty - py

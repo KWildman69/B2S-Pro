@@ -380,6 +380,9 @@
         Public PivotPhysicsKnockdownAngle As Single = 90.0F
         Public PivotPhysicsKnockdownDuration As Integer = 180
         Public PivotPhysicsResetDelay As Integer = 1000
+        Public PivotPhysicsBounce As Single = 0.0F
+        Public PivotPhysicsBounceForward As Single = 0.0F
+        Public PivotPhysicsBounceTime As Integer = 80
         ' Optional counterweight for a free-spin physics pivot. Gravity pulls the
         ' weight point (normalized to the image, like PivotX/Y) straight down.
         Public PivotWeightEnabled As Boolean = False
@@ -393,6 +396,14 @@
         Public PivotUpTrigger As String = String.Empty
         ' Reverse trigger: rest while the solenoid/lamp/B2S ID/switch is on, move up while it is off.
         Public PivotTriggerReverse As Boolean = False
+        ' Start in up position: the pivot loads at its up angle instead of its rest/down angle.
+        Public PivotStartUp As Boolean = False
+        ' Attached to (joint): name of the pivot this one rides on. Empty = a normal pivot.
+        Public PivotAttachTo As String = String.Empty
+        ' Fist leads (straight punch), attached pivots only; the target is in this image's fractions.
+        Public PivotPunch As Boolean = False
+        Public PivotPunchX As Single = 0.9F
+        Public PivotPunchY As Single = 0.5F
         ' Positions: 0 = off (normal down/up pivot). 2..360 = a disc that turns
         ' forward to position k + 1 when trigger ID PivotTriggerID + k turns on.
         Public PivotPositionCount As Integer = 0

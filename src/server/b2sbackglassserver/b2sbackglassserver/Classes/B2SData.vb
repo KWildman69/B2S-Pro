@@ -536,6 +536,10 @@ Public Partial Class B2SData
         Private driverShape As PivotStrikeShape
         Private targetShape As PivotStrikeShape
         Private shapeTarget As B2SPictureBox
+        ' Attached (joint) driver: its drawn pose on the previous step.
+        Private hasDrawnPose As Boolean
+        Private lastDrawnAngle As Single
+        Private lastHingeX As Single, lastHingeY As Single
 
         Public ReadOnly Property Target As B2SPictureBox
             Get
@@ -562,6 +566,30 @@ Public Partial Class B2SData
                 shapeTarget = strikeTarget
             End If
             If driverShape Is Nothing OrElse targetShape Is Nothing Then Return
+            If Driver.PivotAttachParent IsNot Nothing Then
+                ' Attached (joint) driver: strike where it is drawn (carried by the piece it rides on),
+                ' with the speed of its own turn and of its moving joint.
+                Dim shift As PointF = Driver.AttachedHingeShift()
+                Dim r As RectangleF = Driver.RectangleF
+                Dim drawn As New RectangleF(r.Left + shift.X, r.Top + shift.Y, r.Width, r.Height)
+                Dim drawnAngle As Single = Driver.VisualRotationAngle
+                Dim hingeX As Single = drawn.Left + drawn.Width * Driver.RotationPivotX
+                Dim hingeY As Single = drawn.Top + drawn.Height * Driver.RotationPivotY
+                If Not hasDrawnPose Then
+                    hasDrawnPose = True : lastDrawnAngle = drawnAngle : lastHingeX = hingeX : lastHingeY = hingeY
+                    Return
+                End If
+                Dim turn As Single = (drawnAngle - lastDrawnAngle) Mod 360.0F
+                If turn > 180.0F Then turn -= 360.0F
+                If turn < -180.0F Then turn += 360.0F
+                Dim hingeVelocityX As Single = CSng((hingeX - lastHingeX) / elapsed), hingeVelocityY As Single = CSng((hingeY - lastHingeY) / elapsed)
+                lastDrawnAngle = drawnAngle : lastHingeX = hingeX : lastHingeY = hingeY
+                Dim attachedDelta As Single = PivotStrikeAngularDelta(driverShape, drawn, drawnAngle, CSng(turn / elapsed),
+                                                                      targetShape, strikeTarget.RectangleF, strikeTarget.RotationAngle,
+                                                                      strikeTarget.PhysicsAngularVelocity, Strength, hingeVelocityX, hingeVelocityY)
+                If attachedDelta <> 0.0F Then strikeTarget.ApplyPivotPhysicsAngularImpulse(attachedDelta)
+                Return
+            End If
             Dim driverDelta As Single = (Driver.RotationAngle - Driver.PhysicsPreviousAngle) Mod 360.0F
             If driverDelta > 180.0F Then driverDelta -= 360.0F
             If driverDelta < -180.0F Then driverDelta += 360.0F
@@ -600,13 +628,15 @@ Public Partial Class B2SData
 
     Public Shared Sub RegisterPivotTrigger(ByVal pictureBox As B2SPictureBox, ByVal triggerType As Integer, ByVal triggerID As Integer,
                                            ByVal downAngle As Single, ByVal upAngle As Single, ByVal duration As Integer,
-                                           Optional ByVal automaticOscillation As Boolean = False)
+                                           Optional ByVal automaticOscillation As Boolean = False,
+                                           Optional ByVal startUp As Boolean = False)
         If pictureBox Is Nothing OrElse (triggerType <> 4 AndAlso triggerID <= 0) Then Return
         pictureBox.PivotRotation = True : pictureBox.NativeRotation = True
         pictureBox.PivotDownAngle = downAngle : pictureBox.PivotUpAngle = upAngle
         pictureBox.PivotMoveDuration = Math.Max(10, Math.Min(5000, duration))
         pictureBox.PivotAutomaticOscillation = automaticOscillation OrElse triggerType = 4
-        pictureBox.RotationAngle = If(pictureBox.PivotAutomaticOscillation, 0.0F, downAngle)
+        ' "Start in up position" (PivotStartUp="1", written only when ticked): load at the up angle.
+        pictureBox.RotationAngle = If(pictureBox.PivotAutomaticOscillation, 0.0F, If(startUp, upAngle, downAngle))
         RegisterPivotPicture(pictureBox)
         If triggerType = 4 Then
             StartupPivotPictures.Add(pictureBox)
@@ -778,6 +808,46 @@ Public Partial Class B2SData
         If Not String.IsNullOrWhiteSpace(name) Then PivotPicturesByName.TryGetValue(name.Trim(), pictureBox)
         Return pictureBox
     End Function
+
+    ' Attached to (joint): links each attached pivot to the pivot it rides on, once all
+    ' pictures are loaded. A missing parent or a loop leaves the pivot unattached.
+    Public Shared Sub ResolvePivotAttachments()
+        For Each pivot As B2SPictureBox In PivotPicturesByName.Values
+            If String.IsNullOrWhiteSpace(pivot.PivotAttachName) OrElse pivot.PivotAttachParent IsNot Nothing Then Continue For
+            Dim parent As B2SPictureBox = FindPivotPicture(pivot.PivotAttachName)
+            If parent Is Nothing OrElse parent Is pivot Then Continue For
+            Dim walker As B2SPictureBox = parent
+            Dim loops As Boolean = False
+            For depth As Integer = 0 To 31
+                If walker Is Nothing Then Exit For
+                If walker Is pivot Then loops = True : Exit For
+                walker = walker.PivotAttachParent
+            Next
+            If loops Then Continue For
+            pivot.PivotAttachParent = parent
+            parent.PivotAttachChildren.Add(pivot)
+            ' Drawn turned even when it has no trigger of its own and only follows the parent.
+            pivot.PivotRotation = True : pivot.NativeRotation = True
+        Next
+        ' Leads: an end piece (PivotPunch) leads its whole chain, back to the first pivot.
+        For Each leader As B2SPictureBox In PivotPicturesByName.Values
+            If Not leader.PivotPunch OrElse leader.PivotAttachParent Is Nothing OrElse leader.PivotLeadEnd IsNot Nothing Then Continue For
+            Dim chain As New Generic.List(Of B2SPictureBox)()
+            Dim walker As B2SPictureBox = leader
+            While walker IsNot Nothing AndAlso chain.Count < 32
+                chain.Insert(0, walker)
+                walker = walker.PivotAttachParent
+            End While
+            ' A piece led by another end piece is left as it is.
+            If chain.Exists(Function(piece) piece.PivotLeadEnd IsNot Nothing) Then Continue For
+            leader.PivotLeadChain.Clear()
+            leader.PivotLeadChain.AddRange(chain)
+            For index As Integer = 0 To chain.Count - 1
+                chain(index).PivotLeadEnd = leader
+                chain(index).PivotLeadIndex = index
+            Next
+        Next
+    End Sub
 
     Public Shared Function SetPivotTriggerState(ByVal targets As Generic.SortedList(Of Integer, Generic.List(Of B2SPictureBox)), ByVal id As Integer, ByVal value As Integer) As Boolean
         If Not targets.ContainsKey(id) Then Return False

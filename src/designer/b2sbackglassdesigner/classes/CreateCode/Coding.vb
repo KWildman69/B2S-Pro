@@ -859,6 +859,9 @@ Public Class Coding
                                     nodeBulb.SetAttribute("PivotPhysicsKnockdownAngle", Math.Max(-360.0F, Math.Min(360.0F, .SnippitInfo.PivotPhysicsKnockdownAngle)).ToString("R", Globalization.CultureInfo.InvariantCulture))
                                     nodeBulb.SetAttribute("PivotPhysicsKnockdownDuration", Math.Max(10, Math.Min(5000, .SnippitInfo.PivotPhysicsKnockdownDuration)).ToString())
                                     nodeBulb.SetAttribute("PivotPhysicsResetDelay", Math.Max(0, Math.Min(30000, .SnippitInfo.PivotPhysicsResetDelay)).ToString())
+                                    If .SnippitInfo.PivotPhysicsBounce > 0.0F Then nodeBulb.SetAttribute("PivotPhysicsBounce", Math.Min(90.0F, .SnippitInfo.PivotPhysicsBounce).ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                    If .SnippitInfo.PivotPhysicsBounceForward > 0.0F Then nodeBulb.SetAttribute("PivotPhysicsBounceForward", Math.Min(90.0F, .SnippitInfo.PivotPhysicsBounceForward).ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                    If .SnippitInfo.PivotPhysicsBounce > 0.0F OrElse .SnippitInfo.PivotPhysicsBounceForward > 0.0F Then nodeBulb.SetAttribute("PivotPhysicsBounceTime", Math.Max(20, Math.Min(2000, .SnippitInfo.PivotPhysicsBounceTime)).ToString())
                                     If .SnippitInfo.PivotPhysicsEnabled AndAlso .SnippitInfo.PivotWeightEnabled Then
                                         nodeBulb.SetAttribute("PivotWeight", "1")
                                         nodeBulb.SetAttribute("PivotWeightX", .SnippitInfo.PivotWeightX.ToString("R", Globalization.CultureInfo.InvariantCulture))
@@ -870,6 +873,13 @@ Public Class Coding
                                     nodeBulb.SetAttribute("PivotDownTrigger", .SnippitInfo.PivotDownTrigger.Trim())
                                     nodeBulb.SetAttribute("PivotUpTrigger", .SnippitInfo.PivotUpTrigger.Trim())
                                     If .SnippitInfo.PivotTriggerReverse Then nodeBulb.SetAttribute("PivotTriggerReverse", "1")
+                                    If .SnippitInfo.PivotStartUp Then nodeBulb.SetAttribute("PivotStartUp", "1")
+                                    If Not String.IsNullOrWhiteSpace(.SnippitInfo.PivotAttachTo) Then nodeBulb.SetAttribute("PivotAttachTo", .SnippitInfo.PivotAttachTo.Trim())
+                                    If .SnippitInfo.PivotPunch AndAlso Not String.IsNullOrWhiteSpace(.SnippitInfo.PivotAttachTo) Then
+                                        nodeBulb.SetAttribute("PivotPunch", "1")
+                                        nodeBulb.SetAttribute("PivotPunchX", .SnippitInfo.PivotPunchX.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                        nodeBulb.SetAttribute("PivotPunchY", .SnippitInfo.PivotPunchY.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                    End If
                                     If .SnippitInfo.PivotPositionCount >= 2 Then
                                         nodeBulb.SetAttribute("PivotPositions", Math.Min(360, .SnippitInfo.PivotPositionCount).ToString())
                                         nodeBulb.SetAttribute("PivotPositionStart", Math.Max(1, Math.Min(.SnippitInfo.PivotPositionCount, .SnippitInfo.PivotPositionStart)).ToString())
@@ -1741,6 +1751,9 @@ Public Class Coding
                             bulb.SnippitInfo.PivotPhysicsKnockdownAngle = ReadPivotSingle(innerNode, "PivotPhysicsKnockdownAngle", 90.0F, -360.0F, 360.0F)
                             bulb.SnippitInfo.PivotPhysicsKnockdownDuration = ReadPivotInteger(innerNode, "PivotPhysicsKnockdownDuration", 180, 10, 5000)
                             bulb.SnippitInfo.PivotPhysicsResetDelay = ReadPivotInteger(innerNode, "PivotPhysicsResetDelay", 1000, 0, 30000)
+                            bulb.SnippitInfo.PivotPhysicsBounce = ReadPivotSingle(innerNode, "PivotPhysicsBounce", 0.0F, 0.0F, 90.0F)
+                            bulb.SnippitInfo.PivotPhysicsBounceForward = ReadPivotSingle(innerNode, "PivotPhysicsBounceForward", 0.0F, 0.0F, 90.0F)
+                            bulb.SnippitInfo.PivotPhysicsBounceTime = ReadPivotInteger(innerNode, "PivotPhysicsBounceTime", 80, 20, 2000)
                             bulb.SnippitInfo.PivotWeightEnabled = ReadPivotInteger(innerNode, "PivotWeight", 0, 0, 1) = 1
                             bulb.SnippitInfo.PivotWeightX = ReadPivotSingle(innerNode, "PivotWeightX", 0.5F, -100000.0F, 100000.0F)
                             bulb.SnippitInfo.PivotWeightY = ReadPivotSingle(innerNode, "PivotWeightY", 1.0F, -100000.0F, 100000.0F)
@@ -1750,6 +1763,11 @@ Public Class Coding
                             If innerNode.Attributes("PivotDownTrigger") IsNot Nothing Then bulb.SnippitInfo.PivotDownTrigger = innerNode.Attributes("PivotDownTrigger").InnerText.Trim()
                             If innerNode.Attributes("PivotUpTrigger") IsNot Nothing Then bulb.SnippitInfo.PivotUpTrigger = innerNode.Attributes("PivotUpTrigger").InnerText.Trim()
                             bulb.SnippitInfo.PivotTriggerReverse = ReadPivotInteger(innerNode, "PivotTriggerReverse", 0, 0, 1) = 1
+                            bulb.SnippitInfo.PivotStartUp = ReadPivotInteger(innerNode, "PivotStartUp", 0, 0, 1) = 1
+                            If innerNode.Attributes("PivotAttachTo") IsNot Nothing Then bulb.SnippitInfo.PivotAttachTo = innerNode.Attributes("PivotAttachTo").InnerText.Trim()
+                            bulb.SnippitInfo.PivotPunch = ReadPivotInteger(innerNode, "PivotPunch", 0, 0, 1) = 1
+                            bulb.SnippitInfo.PivotPunchX = ReadPivotSingle(innerNode, "PivotPunchX", 0.9F, -50.0F, 50.0F)
+                            bulb.SnippitInfo.PivotPunchY = ReadPivotSingle(innerNode, "PivotPunchY", 0.5F, -50.0F, 50.0F)
                             bulb.SnippitInfo.PivotPositionCount = ReadPivotInteger(innerNode, "PivotPositions", 0, 0, 360)
                             If bulb.SnippitInfo.PivotPositionCount < 2 Then bulb.SnippitInfo.PivotPositionCount = 0
                             bulb.SnippitInfo.PivotPositionStart = ReadPivotInteger(innerNode, "PivotPositionStart", 1, 1, 360)

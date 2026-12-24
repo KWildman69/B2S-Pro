@@ -496,6 +496,9 @@ Public Class Save
                         bulb.SnippitInfo.PivotPhysicsKnockdownAngle = ReadSingleAttribute(innerNode, "PivotPhysicsKnockdownAngle", 90.0F, -360.0F, 360.0F)
                         bulb.SnippitInfo.PivotPhysicsKnockdownDuration = ReadIntAttribute(innerNode, "PivotPhysicsKnockdownDuration", 180, 10, 5000)
                         bulb.SnippitInfo.PivotPhysicsResetDelay = ReadIntAttribute(innerNode, "PivotPhysicsResetDelay", 1000, 0, 30000)
+                        bulb.SnippitInfo.PivotPhysicsBounce = ReadSingleAttribute(innerNode, "PivotPhysicsBounce", 0.0F, 0.0F, 90.0F)
+                        bulb.SnippitInfo.PivotPhysicsBounceForward = ReadSingleAttribute(innerNode, "PivotPhysicsBounceForward", 0.0F, 0.0F, 90.0F)
+                        bulb.SnippitInfo.PivotPhysicsBounceTime = ReadIntAttribute(innerNode, "PivotPhysicsBounceTime", 80, 20, 2000)
                         bulb.SnippitInfo.PivotWeightEnabled = ReadIntAttribute(innerNode, "PivotWeight", 0, 0, 1) = 1
                         bulb.SnippitInfo.PivotWeightX = ReadSingleAttribute(innerNode, "PivotWeightX", 0.5F, -100000.0F, 100000.0F)
                         bulb.SnippitInfo.PivotWeightY = ReadSingleAttribute(innerNode, "PivotWeightY", 1.0F, -100000.0F, 100000.0F)
@@ -505,6 +508,11 @@ Public Class Save
                         bulb.SnippitInfo.PivotDownTrigger = If(innerNode.Attributes("PivotDownTrigger") Is Nothing, String.Empty, innerNode.Attributes("PivotDownTrigger").InnerText.Trim())
                         bulb.SnippitInfo.PivotUpTrigger = If(innerNode.Attributes("PivotUpTrigger") Is Nothing, String.Empty, innerNode.Attributes("PivotUpTrigger").InnerText.Trim())
                         bulb.SnippitInfo.PivotTriggerReverse = ReadIntAttribute(innerNode, "PivotTriggerReverse", 0, 0, 1) = 1
+                        bulb.SnippitInfo.PivotStartUp = ReadIntAttribute(innerNode, "PivotStartUp", 0, 0, 1) = 1
+                        bulb.SnippitInfo.PivotAttachTo = If(innerNode.Attributes("PivotAttachTo") Is Nothing, String.Empty, innerNode.Attributes("PivotAttachTo").InnerText.Trim())
+                        bulb.SnippitInfo.PivotPunch = ReadIntAttribute(innerNode, "PivotPunch", 0, 0, 1) = 1
+                        bulb.SnippitInfo.PivotPunchX = ReadSingleAttribute(innerNode, "PivotPunchX", 0.9F, -50.0F, 50.0F)
+                        bulb.SnippitInfo.PivotPunchY = ReadSingleAttribute(innerNode, "PivotPunchY", 0.5F, -50.0F, 50.0F)
                         bulb.SnippitInfo.PivotPositionCount = ReadIntAttribute(innerNode, "PivotPositions", 0, 0, 360)
                         If bulb.SnippitInfo.PivotPositionCount < 2 Then bulb.SnippitInfo.PivotPositionCount = 0
                         bulb.SnippitInfo.PivotPositionStart = ReadIntAttribute(innerNode, "PivotPositionStart", 1, 1, 360)
@@ -1046,6 +1054,9 @@ Public Class Save
                                 nodeBulb.SetAttribute("PivotPhysicsKnockdownAngle", Math.Max(-360.0F, Math.Min(360.0F, .SnippitInfo.PivotPhysicsKnockdownAngle)).ToString("R", Globalization.CultureInfo.InvariantCulture))
                                 nodeBulb.SetAttribute("PivotPhysicsKnockdownDuration", Math.Max(10, Math.Min(5000, .SnippitInfo.PivotPhysicsKnockdownDuration)).ToString())
                                 nodeBulb.SetAttribute("PivotPhysicsResetDelay", Math.Max(0, Math.Min(30000, .SnippitInfo.PivotPhysicsResetDelay)).ToString())
+                                If .SnippitInfo.PivotPhysicsBounce > 0.0F Then nodeBulb.SetAttribute("PivotPhysicsBounce", Math.Min(90.0F, .SnippitInfo.PivotPhysicsBounce).ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                If .SnippitInfo.PivotPhysicsBounceForward > 0.0F Then nodeBulb.SetAttribute("PivotPhysicsBounceForward", Math.Min(90.0F, .SnippitInfo.PivotPhysicsBounceForward).ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                If .SnippitInfo.PivotPhysicsBounce > 0.0F OrElse .SnippitInfo.PivotPhysicsBounceForward > 0.0F Then nodeBulb.SetAttribute("PivotPhysicsBounceTime", Math.Max(20, Math.Min(2000, .SnippitInfo.PivotPhysicsBounceTime)).ToString())
                                 If .SnippitInfo.PivotPhysicsEnabled AndAlso .SnippitInfo.PivotWeightEnabled Then
                                     nodeBulb.SetAttribute("PivotWeight", "1")
                                     nodeBulb.SetAttribute("PivotWeightX", .SnippitInfo.PivotWeightX.ToString("R", Globalization.CultureInfo.InvariantCulture))
@@ -1057,6 +1068,13 @@ Public Class Save
                                 nodeBulb.SetAttribute("PivotDownTrigger", .SnippitInfo.PivotDownTrigger.Trim())
                                 nodeBulb.SetAttribute("PivotUpTrigger", .SnippitInfo.PivotUpTrigger.Trim())
                                 If .SnippitInfo.PivotTriggerReverse Then nodeBulb.SetAttribute("PivotTriggerReverse", "1")
+                                If .SnippitInfo.PivotStartUp Then nodeBulb.SetAttribute("PivotStartUp", "1")
+                                If Not String.IsNullOrWhiteSpace(.SnippitInfo.PivotAttachTo) Then nodeBulb.SetAttribute("PivotAttachTo", .SnippitInfo.PivotAttachTo.Trim())
+                                If .SnippitInfo.PivotPunch AndAlso Not String.IsNullOrWhiteSpace(.SnippitInfo.PivotAttachTo) Then
+                                    nodeBulb.SetAttribute("PivotPunch", "1")
+                                    nodeBulb.SetAttribute("PivotPunchX", .SnippitInfo.PivotPunchX.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                    nodeBulb.SetAttribute("PivotPunchY", .SnippitInfo.PivotPunchY.ToString("R", Globalization.CultureInfo.InvariantCulture))
+                                End If
                                 If .SnippitInfo.PivotPositionCount >= 2 Then
                                     nodeBulb.SetAttribute("PivotPositions", Math.Min(360, .SnippitInfo.PivotPositionCount).ToString())
                                     nodeBulb.SetAttribute("PivotPositionStart", Math.Max(1, Math.Min(.SnippitInfo.PivotPositionCount, .SnippitInfo.PivotPositionStart)).ToString())

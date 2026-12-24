@@ -474,6 +474,7 @@ Public Class formBackglass
 
     Private Sub formBackglass_Shown(sender As Object, e As System.EventArgs) Handles Me.Shown
 
+        B2SData.ResolvePivotAttachments()
         For Each pivot As B2SPictureBox In B2SData.StartupPivotPictures
             pivot.SetPivotTriggerState(True)
         Next
@@ -4010,6 +4011,9 @@ Public Class formBackglass
                         Dim pivotPhysicsKnockdownAngle As Single = 90.0F
                         Dim pivotPhysicsKnockdownDuration As Integer = 180
                         Dim pivotPhysicsResetDelay As Integer = 1000
+                        Dim pivotPhysicsBounce As Single = 0.0F
+                        Dim pivotPhysicsBounceForward As Single = 0.0F
+                        Dim pivotPhysicsBounceTime As Integer = PivotPunchMath.DefaultBounceTime
                         Dim pivotDownAngle As Single = 0.0F
                         Dim pivotUpAngle As Single = -30.0F
                         Dim pivotDownTrigger As String = String.Empty
@@ -4017,6 +4021,11 @@ Public Class formBackglass
                         Dim pivotStrikeTarget As String = String.Empty
                         Dim pivotStrikeStrength As Single = 100.0F
                         Dim pivotTriggerReverse As Boolean = False
+                        Dim pivotStartUp As Boolean = False
+                        Dim pivotAttachTo As String = String.Empty
+                        Dim pivotPunch As Boolean = False
+                        Dim pivotPunchX As Single = 0.9F
+                        Dim pivotPunchY As Single = 0.5F
                         Dim pivotWeight As Boolean = False
                         Dim pivotWeightX As Single = 0.5F
                         Dim pivotWeightY As Single = 1.0F
@@ -4071,6 +4080,9 @@ Public Class formBackglass
                         If innerNode.Attributes("PivotPhysicsKnockdownAngle") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotPhysicsKnockdownAngle").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, pivotPhysicsKnockdownAngle)
                         If innerNode.Attributes("PivotPhysicsKnockdownDuration") IsNot Nothing Then Integer.TryParse(innerNode.Attributes("PivotPhysicsKnockdownDuration").InnerText, pivotPhysicsKnockdownDuration)
                         If innerNode.Attributes("PivotPhysicsResetDelay") IsNot Nothing Then Integer.TryParse(innerNode.Attributes("PivotPhysicsResetDelay").InnerText, pivotPhysicsResetDelay)
+                        If innerNode.Attributes("PivotPhysicsBounce") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotPhysicsBounce").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, pivotPhysicsBounce)
+                        If innerNode.Attributes("PivotPhysicsBounceForward") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotPhysicsBounceForward").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, pivotPhysicsBounceForward)
+                        If innerNode.Attributes("PivotPhysicsBounceTime") IsNot Nothing Then Integer.TryParse(innerNode.Attributes("PivotPhysicsBounceTime").InnerText, pivotPhysicsBounceTime)
                         If innerNode.Attributes("PivotX") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotX").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, externalPivotX)
                         If innerNode.Attributes("PivotY") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotY").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, externalPivotY)
                         If innerNode.Attributes("PivotTipX") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotTipX").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, externalPivotTipX)
@@ -4083,6 +4095,11 @@ Public Class formBackglass
                         If innerNode.Attributes("PivotStrikeTarget") IsNot Nothing Then pivotStrikeTarget = innerNode.Attributes("PivotStrikeTarget").InnerText.Trim()
                         If innerNode.Attributes("PivotStrikeStrength") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotStrikeStrength").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, pivotStrikeStrength)
                         If innerNode.Attributes("PivotTriggerReverse") IsNot Nothing Then pivotTriggerReverse = (innerNode.Attributes("PivotTriggerReverse").InnerText.Trim() = "1")
+                        If innerNode.Attributes("PivotStartUp") IsNot Nothing Then pivotStartUp = (innerNode.Attributes("PivotStartUp").InnerText.Trim() = "1")
+                        If innerNode.Attributes("PivotAttachTo") IsNot Nothing Then pivotAttachTo = innerNode.Attributes("PivotAttachTo").InnerText.Trim()
+                        If innerNode.Attributes("PivotPunch") IsNot Nothing Then pivotPunch = (innerNode.Attributes("PivotPunch").InnerText.Trim() = "1")
+                        If innerNode.Attributes("PivotPunchX") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotPunchX").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, pivotPunchX)
+                        If innerNode.Attributes("PivotPunchY") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotPunchY").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, pivotPunchY)
                         If innerNode.Attributes("PivotWeight") IsNot Nothing Then pivotWeight = (innerNode.Attributes("PivotWeight").InnerText.Trim() = "1")
                         If innerNode.Attributes("PivotWeightX") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotWeightX").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, pivotWeightX)
                         If innerNode.Attributes("PivotWeightY") IsNot Nothing Then Single.TryParse(innerNode.Attributes("PivotWeightY").InnerText, Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture, pivotWeightY)
@@ -4360,6 +4377,9 @@ Public Class formBackglass
                         picbox.PivotPhysicsKnockdownAngle = Math.Max(-360.0F, Math.Min(360.0F, pivotPhysicsKnockdownAngle))
                         picbox.PivotPhysicsKnockdownDuration = Math.Max(10, Math.Min(5000, pivotPhysicsKnockdownDuration))
                         picbox.PivotPhysicsResetDelay = Math.Max(0, Math.Min(30000, pivotPhysicsResetDelay))
+                        picbox.PivotPhysicsBounce = If(Single.IsNaN(pivotPhysicsBounce), 0.0F, Math.Max(0.0F, Math.Min(90.0F, pivotPhysicsBounce)))
+                        picbox.PivotPhysicsBounceForward = If(Single.IsNaN(pivotPhysicsBounceForward), 0.0F, Math.Max(0.0F, Math.Min(90.0F, pivotPhysicsBounceForward)))
+                        picbox.PivotPhysicsBounceTime = Math.Max(20, Math.Min(2000, pivotPhysicsBounceTime))
                         picbox.PivotWeightEnabled = pivotWeight AndAlso picbox.PivotPhysicsEnabled
                         picbox.PivotWeightArm = New PointF((pivotWeightX - externalPivotX) * picbox.Width, (pivotWeightY - externalPivotY) * picbox.Height)
                         picbox.PivotWeightStrength = Math.Max(1.0F, Math.Min(100.0F, pivotWeightStrength))
@@ -4441,6 +4461,11 @@ Public Class formBackglass
                         If pivotAnimation Then
                             picbox.RotationPivotX = externalPivotX
                             picbox.RotationPivotY = externalPivotY
+                            picbox.PivotAttachName = pivotAttachTo
+                            ' Fist leads (PivotPunch="1", written only when ticked): saved angles give the start and timing.
+                            picbox.PunchRestAngle = pivotDownAngle : picbox.PunchEndAngle = pivotUpAngle
+                            picbox.PivotPunch = pivotPunch AndAlso pivotAttachTo.Length > 0
+                            picbox.PivotPunchX = pivotPunchX : picbox.PivotPunchY = pivotPunchY
                             B2SData.RegisterPivotPicture(picbox)
                             ' A collision-driven pivot is stationary until its linked physics ball
                             ' transfers angular impulse. Legacy scripted pivots retain their existing
@@ -4452,8 +4477,9 @@ Public Class formBackglass
                                 ElseIf pivotTriggerType = 0 Then
                                     B2SData.RegisterSingleImagePivot(picbox, "Pivot:" & name, pivotDownTrigger, pivotDownAngle, pivotUpTrigger, pivotUpAngle, externalPivotDuration)
                                 Else
-                                    picbox.PivotTriggerReverse = pivotTriggerReverse AndAlso pivotTriggerType <> 4
-                                    B2SData.RegisterPivotTrigger(picbox, pivotTriggerType, pivotTriggerID, pivotDownAngle, pivotUpAngle, externalPivotDuration, pivotAutomaticOscillation)
+                                    ' "Start in up position" is a turned-around flipper: rests up, moves down while the trigger is on.
+                                    picbox.PivotTriggerReverse = (pivotTriggerReverse OrElse pivotStartUp) AndAlso pivotTriggerType <> 4
+                                    B2SData.RegisterPivotTrigger(picbox, pivotTriggerType, pivotTriggerID, pivotDownAngle, pivotUpAngle, externalPivotDuration, pivotAutomaticOscillation, pivotStartUp)
                                 End If
                             End If
                             ' Optional pivot-to-pivot strike (B2S Pro files only; absent attribute = unchanged).
@@ -5426,6 +5452,11 @@ Public Class formBackglass
         Dim scaleX As Double = rect.Width / picbox.Width, scaleY As Double = rect.Height / picbox.Height
         Dim hingeX As Double = rect.Left + rect.Width * picbox.RotationPivotX
         Dim hingeY As Double = rect.Top + rect.Height * picbox.RotationPivotY
+        If picbox.PivotAttachParent IsNot Nothing Then
+            ' Attached to (joint): the joint point rides on the parent's swing.
+            Dim shift As PointF = picbox.AttachedHingeShift()
+            hingeX += shift.X : hingeY += shift.Y
+        End If
         Dim left As Double = -picbox.Width * picbox.RotationPivotX
         Dim right As Double = picbox.Width * (1.0R - picbox.RotationPivotX)
         Dim top As Double = -picbox.Height * picbox.RotationPivotY

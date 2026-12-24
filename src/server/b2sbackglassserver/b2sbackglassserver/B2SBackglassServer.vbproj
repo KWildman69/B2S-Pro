@@ -251,5 +251,6 @@
     <Compile Include="..\..\..\shared\PhysicsBallState.vb"><Link>Shared\PhysicsBallState.vb</Link></Compile>
     <Compile Include="..\..\..\shared\PhysicsSoundVolume.vb"><Link>Shared\PhysicsSoundVolume.vb</Link></Compile>
     <Compile Include="..\..\..\shared\PathAnimation.vb"><Link>Shared\PathAnimation.vb</Link></Compile>
+    <Compile Include="..\..\..\shared\PivotPunch.vb"><Link>Shared\PivotPunch.vb</Link></Compile>
   </ItemGroup>
 </Project>

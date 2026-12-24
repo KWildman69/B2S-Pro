@@ -26,6 +26,9 @@ Namespace PhysicsPreview
         Public PivotPhysicsKnockdownAngle As Single = 90.0F
         Public PivotPhysicsKnockdownDuration As Integer = 180
         Public PivotPhysicsResetDelay As Integer = 1000
+        Public PivotPhysicsBounce As Single
+        Public PivotPhysicsBounceForward As Single
+        Public PivotPhysicsBounceTime As Integer = 80
         Public PivotWeightEnabled As Boolean
         Public PivotWeightArm As PointF = PointF.Empty
         Public PivotWeightStrength As Single = 50.0F
@@ -115,9 +118,18 @@ Namespace PhysicsPreview
             If pivotPhysicsResponseState = 4 Then
                 Dim duration As Double = Math.Max(10, Math.Min(5000, PivotPhysicsKnockdownDuration))
                 Dim progress As Single = CSng(Math.Min(1.0R, pivotPhysicsResponseElapsed / duration))
-                Dim eased As Single = progress * progress * (3.0F - 2.0F * progress)
+                Dim eased As Single = If(PivotPhysicsBounceForward > 0.0F, progress * progress, progress * progress * (3.0F - 2.0F * progress))
                 RotationAngle = pivotPhysicsResponseStartAngle + (pivotPhysicsResponseRestAngle - pivotPhysicsResponseStartAngle) * eased
                 If progress >= 1.0F Then
+                    RotationAngle = pivotPhysicsResponseRestAngle
+                    pivotPhysicsResponseElapsed = 0.0R
+                    pivotPhysicsResponseState = If(PivotPhysicsBounce > 0.0F OrElse PivotPhysicsBounceForward > 0.0F, 5, 0)
+                End If
+                Return
+            End If
+            If pivotPhysicsResponseState = 5 Then
+                RotationAngle = pivotPhysicsResponseRestAngle + PivotPunchMath.ReturnBounceOffset(pivotPhysicsResponseElapsed, PivotPhysicsKnockdownAngle, pivotPhysicsResponseRestAngle, PivotPhysicsBounce, PivotPhysicsBounceForward, PivotPhysicsBounceTime)
+                If pivotPhysicsResponseElapsed >= PivotPunchMath.ReturnBounceTime(PivotPhysicsBounce, PivotPhysicsBounceForward, PivotPhysicsBounceTime) Then
                     RotationAngle = pivotPhysicsResponseRestAngle
                     pivotPhysicsResponseElapsed = 0.0R
                     pivotPhysicsResponseState = 0
