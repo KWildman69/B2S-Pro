@@ -2,6 +2,32 @@
 
 All notable B2S Pro changes are documented here. Release packages and checksums are published with each corresponding GitHub release.
 
+## Designer 2.8.0 (Server 3.0.19 unchanged) — 2026-12-27
+
+**Feature Update — Step 2 Can Test Backglasses for the New VPMU ROMs**
+
+### Important
+
+- Update the Designer; the Server is already 3.0.19.
+- Step 2 can run ROMs that need VPX and VPMU.
+- The Step 2 ROM list shows every ROM zip you have.
+
+### Designer
+
+- Step 2 (B2S Preview): when VPinMAME does not know the chosen ROM, Start runs the matching table in VPX in the background, so the ROM runs through the VPMU plugin. Only the backglass is shown; the table, score view and topper windows are kept off the screen. Stop closes VPX normally so the ROM can save its data.
+- ROMs that VPinMAME knows run in Step 2 exactly as before. When VPinMAME adds one of the new ROMs, Step 2 goes back to running it the normal way without a Designer update.
+- The ROM name list now also includes every ROM zip in the VPinMAME ROM folder, not only the games VPinMAME lists.
+- Step 2 uses the VPX program chosen for the ID Tester and asks for it once when none is chosen. It works with VPinballX_BGFX 10.9.0 Beta 1 and Release Candidate 4.
+
+### Compatibility
+
+- For these ROMs you need the VPMU plugin in VPX 10.9.0, a table that runs the ROM, and a table file with the same name as the backglass in your tables folder. "Copy backglass file to VP tables folder" must be ticked.
+- Pause, Resume and the lamp and solenoid counts are not available while VPX runs the ROM.
+- Your own VPX settings file is only read, never changed.
+- Project files, exported backglasses and legacy .directb2s backglasses are unchanged. Nothing needs to be exported again.
+- The Server 3.0.19 packages and setup are unchanged.
+- The B2S Pro VPX plugin is released separately.
+
 ## Designer 2.7.0 / Server 3.0.19 — 2026-12-24
 
 **Feature Update — Jointed Pivots, Leading Chains, and Pivots That Knock Back and Bounce**

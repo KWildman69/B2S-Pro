@@ -6,7 +6,7 @@ B2S Pro is a modernized backglass designer and animation workspace for creating 
 
 ## Current release
 
-- B2S Pro Backglass Designer: **2.7.0**
+- B2S Pro Backglass Designer: **2.8.0**
 - B2S Pro Server: **3.0.19**
 - Platform: Windows
 
@@ -53,7 +53,7 @@ See [Speaker grill panels](docs/speaker-grill-panels.md) for the panel and saved
 
 ## Source layout
 
-- `src/designer` — B2S Pro Backglass Designer 2.7.0 source
+- `src/designer` — B2S Pro Backglass Designer 2.8.0 source
 - `src/server` — B2S Pro Server 3.0.19 source
 - `docs/help-source` — complete help project and illustrated documentation
 - `CHANGELOG.md` — B2S Pro release history

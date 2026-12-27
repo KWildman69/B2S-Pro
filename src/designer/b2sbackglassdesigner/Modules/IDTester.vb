@@ -125,6 +125,20 @@ Public Module IDTester
         End Try
     End Sub
 
+    ''' <summary>
+    ''' The VPX program already chosen for the ID Tester; asks for it once when none is saved.
+    ''' Returns an empty string when the user cancels.
+    ''' </summary>
+    Friend Function SavedVPXProgram(ByVal owner As IWin32Window) As String
+        Dim config As IDTesterConfig = ReadConfig()
+        If config Is Nothing OrElse Not File.Exists(config.VPXExecutable) Then
+            ChooseVPXProgram(owner)
+            config = ReadConfig()
+        End If
+        If config Is Nothing OrElse Not File.Exists(config.VPXExecutable) Then Return String.Empty
+        Return config.VPXExecutable
+    End Function
+
     Private Function MatchingTablePath(ByVal tablesFolder As String, ByVal backglassName As String) As String
         Return Path.Combine(tablesFolder, backglassName & ".vpx")
     End Function

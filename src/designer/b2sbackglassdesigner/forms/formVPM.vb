@@ -23,6 +23,202 @@ Public Class formVPM
     Private Const PreviewResMarkerSuffix As String = ".b2spro-preview-copy"
     Private previewResCopyPath As String = String.Empty
 
+    ' B2S Pro: ROMs that the installed VPinMAME does not know (for example the ones run by the
+    ' VPMU plugin) cannot run in the VPinMAME starter. For those the preview opens the matching
+    ' table in the VPX program chosen for the ID Tester. All other ROMs use the starter as before.
+    ' Only the backglass is wanted here, so the table window is kept small and off the screen,
+    ' and the score view and topper windows are switched off (or moved away if a table turns them on).
+    ' It must stay open: VPX does not show the backglass window when the table window is hidden.
+    Private Const VPXTableWindowTitle As String = "Visual Pinball Player"
+    Private Const VPXTableWindowTitleEnding As String = " - Visual Pinball" ' VPX 10.9.0 RC4: "<table file> - Visual Pinball"
+    Private Shared ReadOnly VPXOtherWindowTitles As String() = {"Visual Pinball Score View", "Visual Pinball Topper"}
+    Private Const VPXOffScreen As Integer = -20000
+    Private Delegate Function EnumWindowsCallback(ByVal hWnd As IntPtr, ByVal lParam As IntPtr) As Boolean
+    <Runtime.InteropServices.StructLayout(Runtime.InteropServices.LayoutKind.Sequential)>
+    Private Structure WindowRect
+        Public Left As Integer
+        Public Top As Integer
+        Public Right As Integer
+        Public Bottom As Integer
+    End Structure
+    <Runtime.InteropServices.DllImport("user32.dll")>
+    Private Shared Function EnumWindows(ByVal callback As EnumWindowsCallback, ByVal lParam As IntPtr) As Boolean
+    End Function
+    <Runtime.InteropServices.DllImport("user32.dll")>
+    Private Shared Function GetWindowThreadProcessId(ByVal hWnd As IntPtr, ByRef processId As Integer) As Integer
+    End Function
+    <Runtime.InteropServices.DllImport("user32.dll", CharSet:=Runtime.InteropServices.CharSet.Unicode)>
+    Private Shared Function GetWindowText(ByVal hWnd As IntPtr, ByVal text As StringBuilder, ByVal maxCount As Integer) As Integer
+    End Function
+    <Runtime.InteropServices.DllImport("user32.dll")>
+    Private Shared Function GetWindowRect(ByVal hWnd As IntPtr, ByRef rect As WindowRect) As Boolean
+    End Function
+    <Runtime.InteropServices.DllImport("user32.dll")>
+    Private Shared Function SetWindowPos(ByVal hWnd As IntPtr, ByVal after As IntPtr, ByVal x As Integer, ByVal y As Integer,
+                                         ByVal width As Integer, ByVal height As Integer, ByVal flags As Integer) As Boolean
+    End Function
+    <Runtime.InteropServices.DllImport("user32.dll")>
+    Private Shared Function PostMessage(ByVal hWnd As IntPtr, ByVal message As Integer, ByVal wParam As IntPtr, ByVal lParam As IntPtr) As Boolean
+    End Function
+
+    Private Shared Function FindVPXWindow(ByVal processId As Integer, ByVal windowTitle As String,
+                                          Optional ByVal windowTitleEnding As String = Nothing) As IntPtr
+        Dim found As IntPtr = IntPtr.Zero
+        EnumWindows(Function(hWnd As IntPtr, lParam As IntPtr) As Boolean
+                        Dim owner As Integer = 0
+                        GetWindowThreadProcessId(hWnd, owner)
+                        If owner <> processId Then Return True
+                        Dim title As New StringBuilder(512)
+                        GetWindowText(hWnd, title, title.Capacity)
+                        If Not String.Equals(title.ToString(), windowTitle, StringComparison.Ordinal) AndAlso
+                           (windowTitleEnding Is Nothing OrElse Not title.ToString().EndsWith(windowTitleEnding, StringComparison.Ordinal)) Then Return True
+                        found = hWnd
+                        Return False
+                    End Function, IntPtr.Zero)
+        Return found
+    End Function
+
+    Private Shared Sub MoveVPXWindowOffScreen(ByVal hWnd As IntPtr)
+        Const NoSizeNoZOrderNoActivate As Integer = &H1 Or &H4 Or &H10
+        Dim rect As WindowRect
+        If hWnd <> IntPtr.Zero AndAlso GetWindowRect(hWnd, rect) AndAlso rect.Left > VPXOffScreen Then
+            SetWindowPos(hWnd, IntPtr.Zero, VPXOffScreen, VPXOffScreen, 0, 0, NoSizeNoZOrderNoActivate)
+        End If
+    End Sub
+
+    Private Shared Sub KeepOnlyVPXBackglassOnScreen(ByVal processId As Integer)
+        Dim clock As Diagnostics.Stopwatch = Diagnostics.Stopwatch.StartNew()
+        Try
+            Using vpx As Process = Process.GetProcessById(processId)
+                While Not vpx.HasExited
+                    MoveVPXWindowOffScreen(FindVPXWindow(processId, VPXTableWindowTitle, VPXTableWindowTitleEnding))
+                    For Each otherTitle As String In VPXOtherWindowTitles
+                        MoveVPXWindowOffScreen(FindVPXWindow(processId, otherTitle))
+                    Next
+                    Threading.Thread.Sleep(If(clock.ElapsedMilliseconds < 60000, 15, 250))
+                End While
+            End Using
+        Catch ex As Exception
+            Debug.WriteLine("VPX table window watch ended: " & ex.Message)
+        End Try
+    End Sub
+
+    ' A private copy of the user's VPX settings with a small, windowed table. The user's own
+    ' settings file is only read. Without a settings file VPX starts with its defaults.
+    Private Shared ReadOnly Property VPXPreviewSettingsPath As String
+        Get
+            Return IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                   "B2SPro", "Step2Preview", "VPinballX.ini")
+        End Get
+    End Property
+
+    Private Shared Function CreateVPXPreviewSettings(ByVal vpxProgram As String) As String
+        Dim source As String = IO.Path.Combine(IO.Path.GetDirectoryName(vpxProgram), "VPinballX.ini")
+        If Not IO.File.Exists(source) Then
+            Dim version As FileVersionInfo = FileVersionInfo.GetVersionInfo(vpxProgram)
+            source = IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VPinballX",
+                                     version.FileMajorPart & "." & version.FileMinorPart, "VPinballX.ini")
+        End If
+        If Not IO.File.Exists(source) Then Return String.Empty
+        Dim text As String = IO.File.ReadAllText(source)
+        For Each setting As String In New String() {"PlayfieldFullScreen = 0", "PlayfieldWidth = 320", "PlayfieldHeight = 180",
+                                                     "BackglassOutput = 1", "ScoreViewOutput = 0", "TopperOutput = 0"}
+            Dim name As String = setting.Substring(0, setting.IndexOf(" "c))
+            text = System.Text.RegularExpressions.Regex.Replace(text, "(?m)^" & name & "[ \t]*=[^\r\n]*", setting)
+        Next
+        IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(VPXPreviewSettingsPath))
+        IO.File.WriteAllText(VPXPreviewSettingsPath, text, New UTF8Encoding(False))
+        Return VPXPreviewSettingsPath
+    End Function
+
+    Private vpxPreviewProcess As Process
+    Private vpxPreviewStopRequestedAt As DateTime = DateTime.MaxValue
+
+    Friend Shared Function IsROMUnknownToVPinMAME(ByVal romName As String) As Boolean
+        Dim controller As Object = Nothing
+        Try
+            controller = CreateObject("VPinMAME.Controller")
+            controller.GameName = romName
+            Return False
+        Catch ex As Exception
+            ' Only VPinMAME's own answer counts. Any other failure keeps the usual path.
+            Return controller IsNot Nothing AndAlso
+                   ex.Message.IndexOf("Game name not found", StringComparison.OrdinalIgnoreCase) >= 0
+        Finally
+            If controller IsNot Nothing AndAlso Runtime.InteropServices.Marshal.IsComObject(controller) Then
+                Runtime.InteropServices.Marshal.FinalReleaseComObject(controller)
+            End If
+        End Try
+    End Function
+
+    Private Sub StartVPXPreview(ByVal vpxProgram As String, ByVal tablePath As String)
+        Dim settingsArgument As String = String.Empty
+        Try
+            Dim previewSettings As String = CreateVPXPreviewSettings(vpxProgram)
+            If Not String.IsNullOrEmpty(previewSettings) Then settingsArgument = "-Ini """ & previewSettings & """ "
+        Catch ex As Exception
+            Debug.WriteLine("VPX preview settings could not be prepared: " & ex.Message)
+        End Try
+        Try
+            vpxPreviewProcess = Process.Start(New ProcessStartInfo() With {
+                .FileName = vpxProgram,
+                .Arguments = settingsArgument & "-Play """ & tablePath & """",
+                .WorkingDirectory = IO.Path.GetDirectoryName(tablePath),
+                .UseShellExecute = False
+            })
+            If vpxPreviewProcess Is Nothing Then Throw New IO.IOException("VPX did not start.")
+        Catch ex As Exception
+            vpxPreviewProcess = Nothing
+            B2SMessageBox.Show("The table could not be started in VPX: " & ex.Message,
+                               AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Return
+        End Try
+        vpxPreviewStopRequestedAt = DateTime.MaxValue
+        Dim vpxProcessId As Integer = vpxPreviewProcess.Id
+        Dim watcher As New Threading.Thread(Sub() KeepOnlyVPXBackglassOnScreen(vpxProcessId)) With {.IsBackground = True}
+        watcher.Start()
+        txtInfo.AppendText("VPinMAME does not know ROM '" & cmbROMName.Text & "', so VPX is running it in the background. Only the backglass is shown." & Environment.NewLine &
+                           "Lamp and solenoid counts are not shown for a VPX run." & Environment.NewLine)
+        btnStart.Enabled = False
+        btnStop.Enabled = True
+        btnPause.Enabled = False
+        btnResume.Enabled = False
+        btnStop.Focus()
+    End Sub
+
+    ' VPX is asked to close, never killed, so that the ROM can save its settings and scores.
+    Private Sub RequestVPXPreviewClose()
+        Try
+            If Not vpxPreviewProcess.HasExited Then
+                Const CloseWindowMessage As Integer = &H10
+                Dim tableWindow As IntPtr = FindVPXWindow(vpxPreviewProcess.Id, VPXTableWindowTitle, VPXTableWindowTitleEnding)
+                If tableWindow <> IntPtr.Zero Then PostMessage(tableWindow, CloseWindowMessage, IntPtr.Zero, IntPtr.Zero)
+            End If
+        Catch ex As InvalidOperationException
+            ' it ended by itself
+        End Try
+    End Sub
+
+    Private Sub CheckVPXPreview()
+        If vpxPreviewProcess Is Nothing Then Return
+        If vpxPreviewProcess.HasExited Then
+            vpxPreviewProcess.Dispose()
+            vpxPreviewProcess = Nothing
+            Try
+                IO.File.Delete(VPXPreviewSettingsPath)
+            Catch ex As Exception
+                Debug.WriteLine("VPX preview settings could not be removed: " & ex.Message)
+            End Try
+            btnStart.Enabled = True
+            btnStop.Enabled = False
+        ElseIf vpxPreviewStopRequestedAt <> DateTime.MaxValue AndAlso
+               DateTime.Now > vpxPreviewStopRequestedAt.AddSeconds(10) Then
+            vpxPreviewStopRequestedAt = DateTime.MaxValue
+            btnStop.Enabled = True
+            txtInfo.AppendText("VPX is still closing. Press Stop again if the backglass stays open." & Environment.NewLine)
+        End If
+    End Sub
+
     Private Shared Sub RemovePreviewResCopy(ByVal copyPath As String)
         If String.IsNullOrEmpty(copyPath) Then Return
         Dim marker As String = copyPath & PreviewResMarkerSuffix
@@ -220,6 +416,14 @@ Public Class formVPM
 
         TimerInfos.Stop()
 
+        If vpxPreviewProcess IsNot Nothing Then
+            RequestVPXPreviewClose()
+            vpxPreviewProcess.Dispose()
+            vpxPreviewProcess = Nothing
+            Me.Dispose()
+            Return
+        End If
+
         For i As Integer = Process.GetProcessesByName("B2SVPinMAMEStarter").Count - 1 To 0 Step -1
             Process.GetProcessesByName("B2SVPinMAMEStarter")(i).Kill()
         Next
@@ -255,6 +459,8 @@ Public Class formVPM
     End Function
 
     Private Sub TimerInfos_Tick(sender As System.Object, e As System.EventArgs) Handles TimerInfos.Tick
+
+        CheckVPXPreview()
 
         If isVPinMAMEBackglass Then
 
@@ -349,6 +555,7 @@ Public Class formVPM
 
     Private Sub ROMName_TextChanged(sender As Object, e As System.EventArgs) Handles cmbROMName.TextChanged
         Static currentROM As String = String.Empty
+        If romsOnlyInFolder.Contains(cmbROMName.Text) Then Return ' VPinMAME has no settings for these
         If cmbROMName.Items.Contains(cmbROMName.Text) AndAlso Not currentROM.Equals(cmbROMName.Text) Then
             currentROM = cmbROMName.Text
             Dim controller As Object = CreateObject("VPinMAME.Controller")
@@ -389,6 +596,33 @@ Public Class formVPM
 
         Else
 
+            ' A ROM that VPinMAME does not know runs in VPX with the matching table.
+            Dim vpxProgram As String = String.Empty
+            Dim vpxTablePath As String = String.Empty
+            If isVPinMAMEBackglass AndAlso IsROMUnknownToVPinMAME(cmbROMName.Text) Then
+                Dim tableTitle As String = Backglass.currentData.VSName
+                vpxTablePath = IO.Path.Combine(txtVPTablesFolder.Text, tableTitle & ".vpx")
+                If Not IO.File.Exists(vpxTablePath) Then
+                    B2SMessageBox.Show("VPinMAME does not know the ROM '" & cmbROMName.Text & "'." & Environment.NewLine & Environment.NewLine &
+                                       "Check the ROM name. If it is a ROM that only runs inside VPX, the table must be in the VP tables folder with the same name as the backglass:" & Environment.NewLine & vpxTablePath,
+                                       AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Exclamation)
+                    Return
+                End If
+                If Not chkCopyBackglassFileToVPTablesFolder.Checked Then
+                    B2SMessageBox.Show("This ROM runs inside VPX, and VPX loads the backglass from the VP tables folder." & Environment.NewLine &
+                                       "Tick 'Copy backglass file to VP tables folder' and press Start again.",
+                                       AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Exclamation)
+                    Return
+                End If
+                Try
+                    vpxProgram = IDTester.SavedVPXProgram(Me)
+                Catch ex As Exception
+                    B2SMessageBox.Show("The saved VPX program could not be read: " & ex.Message,
+                                       AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+                End Try
+                If String.IsNullOrEmpty(vpxProgram) Then Return
+            End If
+
             ' An original/EM preview deliberately leaves the selector blank.
             ' Assign it for every preview so a stale ROM name from the loaded
             ' project cannot be carried into the exported preview file.
@@ -424,10 +658,15 @@ Public Class formVPM
                     End If
                 Catch ex As Exception
                     B2SMessageBox.Show(String.Format(My.Resources.MSG_CopyError, ex.Message), AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    If Not String.IsNullOrEmpty(vpxProgram) Then Return ' VPX would show the older file
                 End Try
             End If
 
-            If isVPinMAMEBackglass Then
+            If Not String.IsNullOrEmpty(vpxProgram) Then
+
+                StartVPXPreview(vpxProgram, vpxTablePath)
+
+            ElseIf isVPinMAMEBackglass Then
 
                 ' start the VPinMAME starter
                 Using regkey As RegistryKey = Registry.CurrentUser.OpenSubKey("Software\B2S\VPinMAME", True)
@@ -512,6 +751,13 @@ Public Class formVPM
 
     End Sub
     Private Async Sub Stop_Click(sender As System.Object, e As System.EventArgs) Handles btnStop.Click
+
+        If vpxPreviewProcess IsNot Nothing Then
+            btnStop.Enabled = False
+            vpxPreviewStopRequestedAt = DateTime.Now
+            RequestVPXPreviewClose()
+            Return ' Start is enabled again when VPX has closed
+        End If
 
         If isVPinMAMEBackglass Then
 
@@ -608,6 +854,31 @@ Public Class formVPM
 
     End Sub
 
+    ' ROMs in VPinMAME's own ROM folder that are not in its game list, such as the VPMU ones.
+    Private ReadOnly romsOnlyInFolder As New Generic.HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+
+    Private Sub AddROMsFromFolder(ByVal controller As Object)
+        Try
+            Dim known As New Generic.HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            For Each item As Object In cmbROMName.Items
+                known.Add(item.ToString())
+            Next
+            Dim romPath As String = CStr(controller.Settings.Value("rompath"))
+            For Each folder As String In romPath.Split(";"c)
+                If String.IsNullOrWhiteSpace(folder) OrElse Not IO.Directory.Exists(folder.Trim()) Then Continue For
+                For Each romFile As String In IO.Directory.GetFiles(folder.Trim(), "*.zip")
+                    Dim romName As String = IO.Path.GetFileNameWithoutExtension(romFile)
+                    If known.Add(romName) Then
+                        romsOnlyInFolder.Add(romName)
+                        cmbROMName.Items.Add(romName)
+                    End If
+                Next
+            Next
+        Catch ex As Exception
+            Debug.WriteLine("ROM folder could not be read: " & ex.Message)
+        End Try
+    End Sub
+
     Private Sub LoadROMs()
 
         Dim controller As Object = Nothing
@@ -617,6 +888,7 @@ Public Class formVPM
                 For Each machine As String In controller.Machines
                     cmbROMName.Items.Add(machine)
                 Next
+                AddROMsFromFolder(controller)
             End If
         Catch ex As Exception
             ' nothing to do
