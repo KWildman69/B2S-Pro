@@ -2,9 +2,9 @@
 
 The same tested installation engine produces two separate setup programs:
 
-- `B2SProSetup.exe` installs or updates only B2S Pro Backglass Designer 2.8.0.
+- `B2SProSetup.exe` installs or updates only B2S Pro Backglass Designer 2.8.1.
   It does not inspect, install, update, register, or otherwise change the Server.
-- `B2SServerSetup.exe` installs or updates only B2S Pro Server 3.0.19 for VPX
+- `B2SServerSetup.exe` installs or updates only B2S Pro Server 3.0.20 for VPX
   players who do not need the Designer.
 
 ## Installation model
@@ -67,10 +67,10 @@ The same tested installation engine produces two separate setup programs:
 For private development or offline installation, keep the applicable verified
 files together in one folder:
 
-- Designer setup: `B2SProSetup.exe`, `B2S-Pro-Backglass-2.8.0.zip`, and
-  `B2S-Pro-Backglass-2.8.0.zip.sha256`.
-- Server-only setup: `B2SServerSetup.exe`, `B2S-Pro-Server-3.0.19.zip`, and
-  `B2S-Pro-Server-3.0.19.zip.sha256`.
+- Designer setup: `B2SProSetup.exe`, `B2S-Pro-Backglass-2.8.1.zip`, and
+  `B2S-Pro-Backglass-2.8.1.zip.sha256`.
+- Server-only setup: `B2SServerSetup.exe`, `B2S-Pro-Server-3.0.20.zip`, and
+  `B2S-Pro-Server-3.0.20.zip.sha256`.
 
 Each package's checksum sidecar is required. Setup verifies every required
 package before changing any installed files.

@@ -64,6 +64,77 @@ Public Class Coding
         End Try
     End Function
 
+    ' A snippet's full-resolution picture is often one the export already holds.
+    ' RuntimeSnippitSource then names that attribute ("Image" or
+    ' "DesignerSourceImage") instead of storing the same picture twice.
+    ' Returns an empty string when neither one shows exactly the same pixels.
+    Private Shared Function StoredPictureEqualTo(ByVal nodeBulb As Xml.XmlElement, ByVal fullResolution As Image,
+                                                 ByVal fullResolutionData As String) As String
+        For Each attributeName As String In {"Image", "DesignerSourceImage"}
+            Dim stored As String = nodeBulb.GetAttribute(attributeName)
+            If String.IsNullOrEmpty(stored) OrElse Not stored.StartsWith("iVBORw0KGgo", StringComparison.Ordinal) Then Continue For
+            Dim data() As Byte = Convert.FromBase64String(stored)
+            If Not IsPlainColorPng(data) Then Continue For
+            If String.Equals(stored, fullResolutionData, StringComparison.Ordinal) Then Return attributeName
+            Using stream As New IO.MemoryStream(data), picture As Image = Image.FromStream(stream)
+                If picture.Size <> fullResolution.Size Then Continue For
+                ' The Server loads a shared picture through the same copy.
+                Using loaded As New Bitmap(picture)
+                    If HaveEqualPixels(loaded, fullResolution) Then Return attributeName
+                End Using
+            End Using
+        Next
+        Return String.Empty
+    End Function
+
+    ' Every runtime decodes 8-bit RGB(A) PNG without a color profile the same way.
+    Private Shared Function IsPlainColorPng(ByVal data() As Byte) As Boolean
+        If data.Length < 33 OrElse data(24) <> 8 OrElse (data(25) <> 2 AndAlso data(25) <> 6) Then Return False
+        Dim position As Long = 8
+        Do While position + 12 <= data.Length
+            Dim index As Integer = CInt(position)
+            Dim length As Long = (CLng(data(index)) << 24) Or (CLng(data(index + 1)) << 16) Or (CLng(data(index + 2)) << 8) Or data(index + 3)
+            Select Case System.Text.Encoding.ASCII.GetString(data, index + 4, 4)
+                Case "IDAT"
+                    Return True
+                Case "iCCP", "tRNS"
+                    Return False
+                Case "gAMA"
+                    If position + 12 > data.Length Then Return False
+                    Dim gamma As Long = (CLng(data(index + 8)) << 24) Or (CLng(data(index + 9)) << 16) Or (CLng(data(index + 10)) << 8) Or data(index + 11)
+                    If gamma < 45400 OrElse gamma > 45500 Then Return False
+            End Select
+            position += length + 12
+        Loop
+        Return False
+    End Function
+
+    Private Shared Function HaveEqualPixels(ByVal first As Bitmap, ByVal second As Image) As Boolean
+        Dim other As Bitmap = TryCast(second, Bitmap)
+        If other Is Nothing OrElse first.Size <> other.Size Then Return False
+        Dim area As New Rectangle(Point.Empty, first.Size)
+        Dim firstRow(area.Width * 4 - 1) As Byte
+        Dim secondRow(area.Width * 4 - 1) As Byte
+        Dim firstData As Imaging.BitmapData = first.LockBits(area, Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppArgb)
+        Try
+            Dim secondData As Imaging.BitmapData = other.LockBits(area, Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppArgb)
+            Try
+                For y As Integer = 0 To area.Height - 1
+                    Runtime.InteropServices.Marshal.Copy(New IntPtr(firstData.Scan0.ToInt64() + CLng(y) * firstData.Stride), firstRow, 0, firstRow.Length)
+                    Runtime.InteropServices.Marshal.Copy(New IntPtr(secondData.Scan0.ToInt64() + CLng(y) * secondData.Stride), secondRow, 0, secondRow.Length)
+                    For x As Integer = 0 To firstRow.Length - 1
+                        If firstRow(x) <> secondRow(x) Then Return False
+                    Next
+                Next
+            Finally
+                other.UnlockBits(secondData)
+            End Try
+        Finally
+            first.UnlockBits(firstData)
+        End Try
+        Return True
+    End Function
+
     Private Const DirectB2SVersion As String = "1.27"
     Private Const DirectB2SVersionMaybeWithDataLost As String = "1.3"
     Private Const DirectB2SVersionWithImportFeature As String = "0.85" ' nicht ändern
@@ -1010,6 +1081,7 @@ Public Class Coding
                                 nodeBulb.SetAttribute("AutomaticRotationStopBehaviour", CInt(.SnippitInfo.AutomaticRotationStopBehaviour).ToString())
                             End If
                             ' image and maybe off image
+                            Dim fullResolutionSnippet As Image = Nothing
                             nodeBulb.SetAttribute("Image", If(imageinfo.Image IsNot Nothing, ImageToBase64(imageinfo.Image), ""))
                             If .IsImageSnippit AndAlso .Image IsNot Nothing AndAlso
                                .SnippitInfo.SnippitType = eSnippitType.StandardImage AndAlso
@@ -1021,9 +1093,7 @@ Public Class Coding
                                         nodeBulb.SetAttribute("Image", ImageToBase64(fallback))
                                     End Using
                                 End If
-                                Using fullResolution As Image = CreateFullResolutionSnippet(bulb.Value, If(.ParentForm = eParentForm.DMD, dmdimage, image), Not .SnippitInfo.PhysicsBall)
-                                    nodeBulb.SetAttribute("RuntimeSnippitImage", ImageToBase64(fullResolution))
-                                End Using
+                                fullResolutionSnippet = CreateFullResolutionSnippet(bulb.Value, If(.ParentForm = eParentForm.DMD, dmdimage, image), Not .SnippitInfo.PhysicsBall)
                             End If
                             If imageinfo.OffImage IsNot Nothing Then
                                 nodeBulb.SetAttribute("OffImage", ImageToBase64(imageinfo.OffImage))
@@ -1033,6 +1103,18 @@ Public Class Coding
                                 If Not String.Equals(designerSourceImage, nodeBulb.GetAttribute("Image"), StringComparison.Ordinal) Then
                                     nodeBulb.SetAttribute("DesignerSourceImage", designerSourceImage)
                                 End If
+                            End If
+                            If fullResolutionSnippet IsNot Nothing Then
+                                Using fullResolutionSnippet
+                                    Dim fullResolutionData As String = ImageToBase64(fullResolutionSnippet)
+                                    Dim storedPicture As String = StoredPictureEqualTo(nodeBulb, fullResolutionSnippet, fullResolutionData)
+                                    If storedPicture.Length > 0 Then
+                                        nodeBulb.SetAttribute("RuntimeSnippitSource", storedPicture)
+                                        If nodeBulb.GetAttribute(storedPicture) = fullResolutionData Then nodeBulb.SetAttribute("RuntimeSnippitSourceExact", "1")
+                                    Else
+                                        nodeBulb.SetAttribute("RuntimeSnippitImage", fullResolutionData)
+                                    End If
+                                End Using
                             End If
 
                             ' add additional illu info for reimport

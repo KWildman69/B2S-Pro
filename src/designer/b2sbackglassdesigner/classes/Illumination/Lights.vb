@@ -352,12 +352,14 @@ Namespace Illumination
                               Optional ByVal currentoffimage As Image = Nothing,
                               Optional ByVal onlyrenderalwaysonlights As Boolean = False,
                               Optional ByVal onlyrenderonlights As Boolean = False,
-                              Optional ByVal rominfofilter As String = "")
+                              Optional ByVal rominfofilter As String = "",
+                              Optional ByVal blendsteadylights As Boolean = False)
             Cursor.Current = Cursors.WaitCursor
             RaiseEvent ReportProgress(Me, New LightsProgressEventArgs(0))
             Dim progress As Integer = 0
             Dim artworkBackdrops As New Generic.Dictionary(Of String, Bitmap)(StringComparer.Ordinal)
             Dim offArtworkBackdrops As New Generic.Dictionary(Of String, Bitmap)(StringComparer.Ordinal)
+            Dim steadyBackdrop As Bitmap = Nothing
 
             Try
             ' 3.0.10: export safety. A project can occasionally retain an empty
@@ -390,6 +392,18 @@ Namespace Illumination
                     With bulb
                         Dim artworkBackdrop As Bitmap = GetOrCreateArtworkBackdrop(artworkBackdrops, bulb, currentimage)
                         Dim offArtworkBackdrop As Bitmap = GetOrCreateArtworkBackdrop(offArtworkBackdrops, bulb, currentoffimage)
+                        ' Export only: a light that is always on is rendered over the
+                        ' always-on lights below it, exactly as the editor shows it.
+                        ' Rendered over the unlit artwork instead, its glow darkens the
+                        ' lights below and ends in a visible line at its box edge.
+                        If steadyBackdrop IsNot Nothing Then
+                            steadyBackdrop.Dispose()
+                            steadyBackdrop = Nothing
+                        End If
+                        If blendsteadylights Then
+                            steadyBackdrop = parent.CreateSteadyLightBackdrop(bulb, currentimage, If(onlyrenderalwaysonlights, 2, 1))
+                            If steadyBackdrop IsNot Nothing Then artworkBackdrop = steadyBackdrop
+                        End If
                         If artworkBackdrop IsNot Nothing Then .IsIlluminatedImageDirty = True
                         If Not newimages.ContainsKey(.ID) OrElse .IsIlluminatedImageDirty Then
                             If .IsIlluminatedImageDirty Then
@@ -507,6 +521,7 @@ Namespace Illumination
             End If
             RaiseEvent ReportProgress(Me, New LightsProgressEventArgs(100))
             Finally
+                If steadyBackdrop IsNot Nothing Then steadyBackdrop.Dispose()
                 DisposeArtworkBackdrops(artworkBackdrops)
                 DisposeArtworkBackdrops(offArtworkBackdrops)
                 Cursor.Current = Cursors.Default

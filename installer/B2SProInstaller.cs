@@ -21,15 +21,15 @@ using System.Windows.Forms;
 #if SERVER_ONLY
 [assembly: AssemblyTitle("B2S Pro Server Setup")]
 [assembly: AssemblyProduct("B2S Pro Server")]
-[assembly: AssemblyVersion("3.0.19.0")]
-[assembly: AssemblyFileVersion("3.0.19.0")]
-[assembly: AssemblyInformationalVersion("3.0.19")]
+[assembly: AssemblyVersion("3.0.20.0")]
+[assembly: AssemblyFileVersion("3.0.20.0")]
+[assembly: AssemblyInformationalVersion("3.0.20")]
 #else
 [assembly: AssemblyTitle("B2S Pro Setup")]
 [assembly: AssemblyProduct("B2S Pro Backglass Designer")]
-[assembly: AssemblyVersion("2.8.0.0")]
-[assembly: AssemblyFileVersion("2.8.0.0")]
-[assembly: AssemblyInformationalVersion("2.8.0")]
+[assembly: AssemblyVersion("2.8.1.0")]
+[assembly: AssemblyFileVersion("2.8.1.0")]
+[assembly: AssemblyInformationalVersion("2.8.1")]
 #endif
 [assembly: AssemblyCompany("B2S Pro")]
 [assembly: AssemblyCopyright("Copyright © 2026 Ken Wildman")]
@@ -1020,7 +1020,7 @@ namespace B2SPro.Setup
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             using (var client = new HttpClient())
             {
-                client.DefaultRequestHeaders.UserAgent.ParseAdd(serverOnly ? "B2S-Server-Updater/3.0.19" : "B2S-Pro-Installer/2.8.0");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(serverOnly ? "B2S-Server-Updater/3.0.20" : "B2S-Pro-Installer/2.8.1");
                 string json;
                 try
                 {

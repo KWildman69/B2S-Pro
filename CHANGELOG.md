@@ -2,6 +2,35 @@
 
 All notable B2S Pro changes are documented here. Release packages and checksums are published with each corresponding GitHub release.
 
+## Designer 2.8.1 / Server 3.0.20 — 2027-01-02
+
+**Minor Fix — Clean Overlapping Lights and Smaller Backglass Files**
+
+### Important
+
+- Overlapping lights no longer export with dark lines.
+- Step 1 makes smaller files for many backglasses.
+- Update only the parts you use.
+
+### Designer
+
+- Dark lines: where always-on lights overlap, the exported backglass could show straight dark lines and darker areas that the Designer did not show. Step 1 now exports each of these lights on top of the always-on lights below it, the same way the Designer draws them.
+- Smaller files: Step 1 often saved the same snippet picture twice. It is now saved once. One test backglass went from 115 MB to 63 MB; files without repeated pictures stay the same size.
+- Lights with an ID or a name, blinkers, flashers, text and dynamic lights are exported exactly as before.
+
+### Server
+
+- Plays the new smaller files at full sharpness. Existing backglasses look the same as before.
+- `B2SServerSetup.exe` is a new build, because Windows Defender wrongly blocked the previous file.
+
+### Compatibility
+
+- You only need to update the parts you use. Server 3.0.19 and plugin 1.9.2 still play the new files; with Server 3.0.19, fine edges can look very slightly softer on some of them.
+- Existing backglasses stay as they are until you run Step 1 on them again and copy the new file to the table folder.
+- Overlapping lights that the ROM or the table script switches can still show an edge where they overlap.
+- Legacy .directb2s backglasses run unchanged.
+- The B2S Pro VPX plugin is released separately.
+
 ## Designer 2.8.0 (Server 3.0.19 unchanged) — 2026-12-27
 
 **Feature Update — Step 2 Can Test Backglasses for the New VPMU ROMs**

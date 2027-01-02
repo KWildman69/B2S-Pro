@@ -4263,11 +4263,29 @@ Public Class formBackglass
                         Dim infinityAnimationFrame As Boolean = isimagesnippit AndAlso
                             name.StartsWith("PA_InfinityLights", StringComparison.OrdinalIgnoreCase)
                         Dim fullResolutionAttribute As Xml.XmlAttribute = innerNode.Attributes("RuntimeSnippitImage")
+                        ' Newer exports name the stored picture to use instead of
+                        ' repeating it as a second RuntimeSnippitImage copy.
+                        Dim sharedSnippetPicture As Boolean = False
+                        If fullResolutionAttribute Is Nothing AndAlso innerNode.Attributes("RuntimeSnippitSource") IsNot Nothing Then
+                            Dim storedPicture As String = innerNode.Attributes("RuntimeSnippitSource").InnerText
+                            If storedPicture = "Image" OrElse storedPicture = "DesignerSourceImage" Then
+                                fullResolutionAttribute = innerNode.Attributes(storedPicture)
+                                sharedSnippetPicture = fullResolutionAttribute IsNot Nothing AndAlso innerNode.Attributes("RuntimeSnippitSourceExact") Is Nothing
+                            End If
+                        End If
                         Dim fullResolutionSnippet As Boolean = isimagesnippit AndAlso Not infinityAnimationFrame AndAlso Not nativerotation AndAlso
                             picboxtype = B2SPictureBox.ePictureBoxType.StandardImage AndAlso fullResolutionAttribute IsNot Nothing
                         Dim useRuntimeSnippetImage As Boolean = fullResolutionAttribute IsNot Nothing AndAlso
                             (fullResolutionSnippet OrElse infinityAnimationFrame)
                         Dim image As Image = Base64ToImage(If(useRuntimeSnippetImage, fullResolutionAttribute.InnerText, innerNode.Attributes("Image").InnerText))
+                        If sharedSnippetPicture AndAlso useRuntimeSnippetImage AndAlso image IsNot Nothing Then
+                            ' Same copy the Designer compared, so the pixels and the
+                            ' resolution match a separately stored picture exactly.
+                            ' Byte-identical pictures (Exact) load as they always did.
+                            Dim loaded As New Bitmap(image)
+                            image.Dispose()
+                            image = loaded
+                        End If
                         Dim infinityFrameSize As Size = If(image Is Nothing, Size.Empty, image.Size)
                         Dim infinityFrameTiles As Generic.List(Of B2SPictureBox.SparseAnimationTile) = Nothing
                         If infinityAnimationFrame AndAlso image IsNot Nothing Then

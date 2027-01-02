@@ -1314,6 +1314,75 @@ Public Class B2SPictureBox
         End Try
     End Function
 
+    ' Export an always-on light against the same lower layers as the editor: the
+    ' lower snippets and the lower lights that are always on together with it.
+    ' Nothing means no such light overlaps it and the normal backdrop is right.
+    Friend Function CreateSteadyLightBackdrop(ByVal target As Illumination.BulbInfo,
+                                               ByVal background As Image,
+                                               ByVal steadyState As Integer) As Bitmap
+        If background Is Nothing OrElse Not IsSteadyLight(target, steadyState) Then Return Nothing
+        Dim targetBounds As Rectangle = LightGlowBounds(target, background.Size)
+        Dim targetBelowCanvas As Boolean = IsBulbBelowCanvas(target)
+        Dim lower As New Generic.List(Of Illumination.BulbInfo)()
+        Dim overlapsLight As Boolean = False
+        For Each item As Object In OrderedVisualItems()
+            If Object.ReferenceEquals(item, target) Then Exit For
+            Dim bulb As Illumination.BulbInfo = TryCast(item, Illumination.BulbInfo)
+            If bulb Is Nothing OrElse Not LayerManager.IsVisible(bulb) OrElse
+               IsBulbBelowCanvas(bulb) <> targetBelowCanvas Then Continue For
+            If bulb.IsImageSnippit Then
+                If bulb.Image IsNot Nothing AndAlso Not bulb.SnippitInfo.PhysicsBall AndAlso
+                   IsPictureAnimationReferenceFrame(bulb) Then lower.Add(bulb)
+            ElseIf IsSteadyLight(bulb, steadyState) AndAlso
+                   (bulb.DualMode = eDualMode.Both OrElse bulb.DualMode = target.DualMode) Then
+                lower.Add(bulb)
+                If LightGlowBounds(bulb, background.Size).IntersectsWith(targetBounds) Then overlapsLight = True
+            End If
+        Next
+        If Not overlapsLight Then Return Nothing
+        Dim result As New Bitmap(background)
+        Try
+            Using graphics As Graphics = Graphics.FromImage(result)
+                graphics.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
+                graphics.PixelOffsetMode = Drawing2D.PixelOffsetMode.HighQuality
+                For Each bulb As Illumination.BulbInfo In lower
+                    If bulb.IsImageSnippit Then
+                        DrawSnippetLayerNative(graphics, bulb)
+                    Else
+                        DrawBulbLayerOnCurrentComposite(graphics, result, bulb)
+                    End If
+                Next
+            End Using
+            Return result
+        Catch
+            result.Dispose()
+            Throw
+        End Try
+    End Function
+
+    ' True only for an artwork light that nothing can switch: no ID, no name (the
+    ' script and animations address lights by name), no blinking and no flasher.
+    ' InitialState 2 lights are merged into the exported background itself.
+    Private Shared Function IsSteadyLight(ByVal bulb As Illumination.BulbInfo, ByVal steadyState As Integer) As Boolean
+        If bulb Is Nothing OrElse bulb.IsImageSnippit OrElse bulb.InitialState <> steadyState OrElse
+           Not bulb.ArtworkPixelLighting OrElse Not String.IsNullOrEmpty(bulb.Text) OrElse
+           bulb.IlluMode = Illumination.eIlluMode.Flasher OrElse bulb.LightPurpose = Illumination.eLightPurpose.Flasher OrElse
+           bulb.BlinkEnabled OrElse bulb.DynamicFrontLighting Then Return False
+        If steadyState = 2 Then Return True
+        Return String.IsNullOrEmpty(bulb.Name) AndAlso bulb.B2SID <= 0 AndAlso bulb.RomID <= 0
+    End Function
+
+    Private Shared Function LightGlowBounds(ByVal bulb As Illumination.BulbInfo, ByVal canvas As Size) As Rectangle
+        Dim bounds As New Rectangle(bulb.LocationX, bulb.SizeX)
+        If bulb.GlowSpread > 0 AndAlso bulb.Size.Width > 0 AndAlso bulb.Size.Height > 0 Then
+            bounds.Inflate(CInt(Math.Round(bulb.GlowSpread * (bounds.Width / CDbl(bulb.Size.Width)))),
+                           CInt(Math.Round(bulb.GlowSpread * (bounds.Height / CDbl(bulb.Size.Height)))))
+        End If
+        bounds = Illumination.Create.RotatedLightBounds(bounds, bulb.LightRotationAngle)
+        bounds.Intersect(New Rectangle(Point.Empty, canvas))
+        Return bounds
+    End Function
+
     ' Backdrops are identical when the same visible snippet layers sit below a
     ' light.  Lights.DrawImages uses this key to share one native canvas during
     ' a render pass instead of cloning the full backglass once per light.
@@ -2730,7 +2799,7 @@ Public Class B2SPictureBox
             If canvas IsNot Nothing Then
                 Lights.ClearImages()
                 ' create the light image
-                Lights.DrawImages(GetFirstOnImage(), , True)
+                Lights.DrawImages(GetFirstOnImage(), , True, blendsteadylights:=True)
                 ' do the overlay of the images
                 Dim newimage As Bitmap = New Bitmap(canvas)
                 For Each light As KeyValuePair(Of Integer, Illumination.Lights.ImageInfo) In Lights.OrderedImages
@@ -2787,7 +2856,7 @@ Public Class B2SPictureBox
                                                Optional ByVal currentoffimage As Image = Nothing) As Generic.SortedList(Of Integer, Illumination.Lights.ImageInfo)
         Get
             Lights.ClearImages()
-            Lights.DrawImages(currentimage, currentoffimage)
+            Lights.DrawImages(currentimage, currentoffimage, blendsteadylights:=True)
             Return Lights.Images()
         End Get
     End Property
